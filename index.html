@@ -26,19 +26,24 @@
     padding:2px 6px;font-size:12px;font-weight:700;
     color:#8fb4d6;
   }
-  #hud .grp{display:flex;gap:9px;align-items:center;}
+  #hud .grp{display:flex;gap:7px;align-items:center;}
   #hud b{color:#4cc9f0;}
   #hud .dth b{color:#ff5c61;}
   #hud .zone b{color:#ffb84d;}
   .hud-btn{
-    width:34px;height:34px;border-radius:8px;
+    width:32px;height:32px;border-radius:8px;
     background:rgba(20,30,45,.85);
     border:1px solid rgba(90,140,200,.35);
-    color:#8fb4d6;font-size:16px;cursor:pointer;
+    color:#8fb4d6;font-size:15px;cursor:pointer;
     display:flex;align-items:center;justify-content:center;
     padding:0;
   }
   .hud-btn:active{transform:scale(.93);}
+  .hud-btn.rec{
+    background:rgba(180,30,35,.85);
+    border-color:rgba(255,90,95,.7);
+    color:#fff;
+  }
 
   /* ===== স্টেজ ===== */
   #stage{
@@ -47,11 +52,29 @@
     border-radius:10px;
     box-shadow:0 0 0 1px rgba(90,140,200,.22),0 10px 30px rgba(0,0,0,.7);
     background:#070a0f;
+    display:flex;align-items:center;justify-content:center;
   }
   canvas{
-    display:block;position:absolute;left:0;top:0;
+    display:block;
     touch-action:none;
+    background:#070a0f;
   }
+
+  /* রেকর্ডিং ইন্ডিকেটর */
+  #rec-indicator{
+    position:absolute;top:8px;right:8px;
+    display:none;align-items:center;gap:6px;
+    background:rgba(180,25,30,.9);
+    color:#fff;font-size:11px;font-weight:700;
+    padding:4px 10px;border-radius:20px;
+    pointer-events:none;z-index:5;
+  }
+  #rec-indicator.on{display:flex;}
+  #rec-indicator .dot{
+    width:8px;height:8px;border-radius:50%;background:#fff;
+    animation:blink 1s infinite;
+  }
+  @keyframes blink{50%{opacity:.25;}}
 
   /* ===== কন্ট্রোল বার ===== */
   #control-bar{
@@ -78,7 +101,7 @@
   /* ===== ব্যানার ৬০০×৩০০ ===== */
   #banner-wrap{
     width:600px;max-width:100%;
-    aspect-ratio:2/1;max-height:22vh;
+    aspect-ratio:2/1;max-height:20vh;
     background:#06090e;border-radius:8px;overflow:hidden;
     flex:0 0 auto;display:flex;align-items:center;justify-content:center;
     border:1px solid rgba(90,140,200,.18);
@@ -90,11 +113,57 @@
     text-align:center;padding:10px;line-height:1.4;
   }
 
+  /* ===== রেকর্ডিং মডাল ===== */
+  #rec-modal{
+    position:fixed;inset:0;background:rgba(4,7,11,.94);
+    display:none;align-items:center;justify-content:center;
+    z-index:60;padding:16px;backdrop-filter:blur(5px);
+  }
+  #rec-modal.open{display:flex;}
+  .rec-box{
+    width:100%;max-width:420px;max-height:80vh;
+    background:linear-gradient(160deg,#121f2f,#090f16);
+    border:1px solid rgba(90,140,200,.3);
+    border-radius:16px;padding:18px;
+    display:flex;flex-direction:column;gap:12px;
+    box-shadow:0 20px 60px rgba(0,0,0,.8);
+  }
+  .rec-box h3{color:#4cc9f0;font-size:17px;text-align:center;}
+  .rec-list{
+    flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+    min-height:60px;max-height:52vh;
+  }
+  .rec-item{
+    display:flex;align-items:center;justify-content:space-between;
+    gap:8px;background:rgba(20,32,48,.7);
+    border:1px solid rgba(90,140,200,.22);
+    border-radius:10px;padding:8px 10px;
+  }
+  .rec-item .info{flex:1;min-width:0;}
+  .rec-item .info div:first-child{
+    font-size:12px;font-weight:700;color:#c8e1ff;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .rec-item .info div:last-child{font-size:10px;color:#6c8aa8;}
+  .rec-item a, .rec-item button{
+    border:0;border-radius:7px;padding:6px 9px;
+    font-size:11px;font-weight:700;cursor:pointer;
+    text-decoration:none;flex:0 0 auto;
+  }
+  .rec-item a{background:#1fa85c;color:#04140b;}
+  .rec-item button{background:#8f1d22;color:#fff;}
+  .rec-empty{text-align:center;color:#4a6076;font-size:12px;padding:18px;}
+  .rec-close{
+    width:100%;padding:10px;border:0;border-radius:10px;
+    background:rgba(90,140,200,.22);
+    color:#c8e1ff;font-weight:700;font-size:13px;cursor:pointer;
+  }
+
   /* ===== ওভারলে ===== */
   #overlay{
     position:fixed;inset:0;background:rgba(4,7,11,.93);
     display:flex;align-items:center;justify-content:center;
-    z-index:50;padding:20px;backdrop-filter:blur(5px);
+    z-index:70;padding:20px;backdrop-filter:blur(5px);
   }
   #overlay.hidden{display:none;}
   .overlay-box{
@@ -124,14 +193,17 @@
       <span>সময় <b id="hud-time">০:০০</b></span>
     </div>
     <div class="grp">
+      <button id="rec-btn"   class="hud-btn" title="রেকর্ড">⏺</button>
+      <button id="rec-list-btn" class="hud-btn" title="রেকর্ডিং">📁</button>
       <button id="restart-btn" class="hud-btn" title="রিস্টার্ট">↻</button>
-      <button id="sound-btn" class="hud-btn" title="সাউন্ড">🔊</button>
-      <button id="fs-btn" class="hud-btn" title="ফুলস্ক্রিন">⛶</button>
+      <button id="sound-btn"  class="hud-btn" title="সাউন্ড">🔊</button>
+      <button id="fs-btn"     class="hud-btn" title="ফুলস্ক্রিন">⛶</button>
     </div>
   </div>
 
   <div id="stage">
     <canvas id="cv"></canvas>
+    <div id="rec-indicator"><span class="dot"></span>REC</div>
   </div>
 
   <div id="control-bar">
@@ -148,6 +220,16 @@
   </div>
 </div>
 
+<!-- রেকর্ডিং মডাল -->
+<div id="rec-modal">
+  <div class="rec-box">
+    <h3>🎬 রেকর্ডিং লিস্ট</h3>
+    <div id="rec-list" class="rec-list"></div>
+    <button id="rec-close" class="rec-close">বন্ধ করুন</button>
+  </div>
+</div>
+
+<!-- ওভারলে -->
 <div id="overlay" class="hidden">
   <div class="overlay-box">
     <h2 id="ov-title"></h2>
@@ -206,6 +288,12 @@ const ovBtn     = document.getElementById('ov-btn');
 const fsBtn     = document.getElementById('fs-btn');
 const soundBtn  = document.getElementById('sound-btn');
 const restartBtn= document.getElementById('restart-btn');
+const recBtn    = document.getElementById('rec-btn');
+const recListBtn= document.getElementById('rec-list-btn');
+const recInd    = document.getElementById('rec-indicator');
+const recModal  = document.getElementById('rec-modal');
+const recListEl = document.getElementById('rec-list');
+const recClose  = document.getElementById('rec-close');
 const banner    = document.getElementById('banner');
 const bannerFb  = document.getElementById('banner-fallback');
 
@@ -215,7 +303,7 @@ const bannerFb  = document.getElementById('banner-fallback');
 let level = 1;
 let deaths = 0;
 let levelTime = 0;
-let state = 'play'; // play | dead | win | done
+let state = 'play';
 
 let tiles = null;
 let baseTiles = null;
@@ -238,9 +326,16 @@ let introTimer = 0;
 let soundOn = true;
 let pendingTimer = null;
 
+/* রেন্ডার স্কেল — সরাসরি WORLD→SCREEN */
+let renderScale = 1;
+let offsetX = 0, offsetY = 0;
 let cssW = W, cssH = H, dpr = 1;
-let viewScale = 1, viewW = W, viewH = H;
-let camX = 0, camY = 0;
+
+/* রেকর্ডিং স্টেট */
+let mediaRecorder = null;
+let recChunks = [];
+let isRecording = false;
+let recordings = [];   // {id, level, blob, url, size, time}
 
 /* ═══════════════════════════════════════════════════════
    বাংলা সংখ্যা
@@ -397,92 +492,131 @@ function moveGoalOnce(minDistFromPlayer){
 }
 
 /* ═══════════════════════════════════════════════════════
-   ৩-সেকশন লেভেল বিল্ডার (প্রতি সেকশনে সীমিত ফাঁদ)
+   ⭐ ১০টি স্পেশাল থিম-ডিজাইন (প্রতি লেভেলে ভিন্ন রঙ ও কাঠামো)
+   ═══════════════════════════════════════════════════════ */
+const THEMES = [
+  { name:'নিয়ন ব্লু',     bg0:'#0b1018', bg1:'#06090d', solid:'#1b2735', solidEdge:'rgba(90,140,200,.35)',  accent:'#4cc9f0' },
+  { name:'ভলকানিক',      bg0:'#1a0d08', bg1:'#0a0503', solid:'#2e1a12', solidEdge:'rgba(255,120,60,.40)',  accent:'#ff7b3c' },
+  { name:'টক্সিক গ্রিন',  bg0:'#08130d', bg1:'#040a06', solid:'#12301f', solidEdge:'rgba(70,255,140,.35)',  accent:'#3dff8a' },
+  { name:'পার্পল স্পেস',  bg0:'#120a1f', bg1:'#07040d', solid:'#251a3d', solidEdge:'rgba(180,110,255,.42)', accent:'#b06cff' },
+  { name:'আইস কেভ',      bg0:'#0a1620', bg1:'#050b10', solid:'#17303f', solidEdge:'rgba(120,220,255,.42)', accent:'#7ce0ff' },
+  { name:'গোল্ডেন টেম্পল',bg0:'#1a1408', bg1:'#0a0804', solid:'#33270f', solidEdge:'rgba(255,200,80,.45)',  accent:'#ffcc44' },
+  { name:'ক্রিমসন ডেঞ্জার',bg0:'#1c0709', bg1:'#0a0304', solid:'#3a1215', solidEdge:'rgba(255,80,90,.45)',   accent:'#ff5c61' },
+  { name:'সাইবার ওশান',  bg0:'#071420', bg1:'#03080f', solid:'#0f2a3d', solidEdge:'rgba(60,180,255,.45)',  accent:'#2ea8ff' },
+  { name:'ডার্ক ম্যাজিক', bg0:'#0d0813', bg1:'#050308', solid:'#1d1229', solidEdge:'rgba(200,90,255,.4)',   accent:'#c95cff' },
+  { name:'ফায়ারস্টর্ম',   bg0:'#180808', bg1:'#080202', solid:'#301010', solidEdge:'rgba(255,90,60,.45)',   accent:'#ff6b4a' },
+];
+let curTheme = THEMES[0];
+
+/* ═══════════════════════════════════════════════════════
+   লেভেল বিল্ডার (৩ সেকশন + ভিন্ন কাঠামো + ভিন্ন থিম)
    ═══════════════════════════════════════════════════════ */
 function buildRoadmap(lv, rng){
   tiles = new Uint8Array(COLS * ROWS);
   zones = [];
   goalMovedThisLevel = false;
 
-  const theme = (lv - 1) % 8;
-  const Z1 = 0, Z2 = 10, Z3 = 19;
+  /* ⭐ থিম নির্ধারণ — প্রতি লেভেলে ভিন্ন রঙ/ডিজাইন */
+  curTheme = THEMES[(lv - 1) % THEMES.length];
 
-  // নিরাপদ মেঝে (নিচের ২ সারি)
+  /* -------- বেস নিরাপদ মেঝে -------- */
   fillRectTiles(0, ROWS-2, COLS-1, ROWS-1, T_SOLID);
 
+  /* -------- সেকশন সীমানা -------- */
+  const Z1 = 0, Z2 = 10, Z3 = 19;
+
+  /* -------- লেভেলভিত্তিক ভিন্ন কাঠামো (১০টি প্যাটার্ন) -------- */
+  const pat = (lv - 1) % 10;
   let startC = 1, startR = ROWS-3;
   let goalC  = COLS-3, goalR = ROWS-3;
 
-  /* -------- থিম অনুযায়ী স্থাপনা -------- */
-  if (theme === 0){
-    // Z1: ছোট গর্ত + স্পাইক
+  if (pat === 0){
+    // গর্ত + ধাপ
     fillRectTiles(4, ROWS-2, 5, ROWS-1, T_EMPTY);
-    setTile(4, ROWS-1, T_SPIKE);
-    setTile(5, ROWS-1, T_SPIKE);
-    // Z2: ধাপ + ক্রাম্বল
+    setTile(4, ROWS-1, T_SPIKE); setTile(5, ROWS-1, T_SPIKE);
     fillRectTiles(12, ROWS-5, 14, ROWS-5, T_SOLID);
     setTile(13, ROWS-5, T_CRUMBLE);
-    fillRectTiles(16, ROWS-6, 17, ROWS-6, T_SOLID);
-    // Z3: গর্ত + উঁচু প্ল্যাটফর্ম
     fillRectTiles(21, ROWS-2, 22, ROWS-1, T_EMPTY);
-    setTile(21, ROWS-1, T_SPIKE);
-    setTile(22, ROWS-1, T_SPIKE);
-    goalC = COLS-3; goalR = ROWS-3;
+    setTile(21, ROWS-1, T_SPIKE); setTile(22, ROWS-1, T_SPIKE);
   }
-  else if (theme === 1){
+  else if (pat === 1){
+    // উঁচু প্ল্যাটফর্মের সিঁড়ি
     fillRectTiles(5, ROWS-3, 6, ROWS-3, T_SOLID);
     fillRectTiles(12, ROWS-4, 14, ROWS-4, T_SOLID);
     setTile(13, ROWS-4, T_CRUMBLE);
     fillRectTiles(20, ROWS-5, 22, ROWS-5, T_SOLID);
-    goalC = COLS-3; goalR = ROWS-5;
+    goalR = ROWS-5;
   }
-  else if (theme === 2){
+  else if (pat === 2){
+    // মাঝে গর্ত + উঁচু ব্রিজ
     fillRectTiles(4, ROWS-4, 6, ROWS-4, T_SOLID);
     fillRectTiles(11, ROWS-2, 12, ROWS-1, T_EMPTY);
-    setTile(11, ROWS-1, T_SPIKE);
-    setTile(12, ROWS-1, T_SPIKE);
+    setTile(11, ROWS-1, T_SPIKE); setTile(12, ROWS-1, T_SPIKE);
     fillRectTiles(15, ROWS-5, 17, ROWS-5, T_SOLID);
     setTile(16, ROWS-5, T_CRUMBLE);
-    goalC = COLS-3; goalR = ROWS-4;
+    goalR = ROWS-4;
   }
-  else if (theme === 3){
+  else if (pat === 3){
+    // সরু ব্রিজ
     fillRectTiles(4, ROWS-2, 5, ROWS-1, T_EMPTY);
-    setTile(4, ROWS-1, T_SPIKE);
-    setTile(5, ROWS-1, T_SPIKE);
+    setTile(4, ROWS-1, T_SPIKE); setTile(5, ROWS-1, T_SPIKE);
     fillRectTiles(12, ROWS-4, 14, ROWS-4, T_SOLID);
     setTile(13, ROWS-4, T_CRUMBLE);
     fillRectTiles(16, ROWS-6, 18, ROWS-6, T_SOLID);
-    goalC = COLS-3; goalR = ROWS-6;
+    goalR = ROWS-6;
   }
-  else if (theme === 4){
+  else if (pat === 4){
+    // করিডোর
     fillRectTiles(4, ROWS-3, 6, ROWS-3, T_SOLID);
     fillRectTiles(12, ROWS-3, 14, ROWS-3, T_SOLID);
     setTile(13, ROWS-3, T_CRUMBLE);
     fillRectTiles(17, ROWS-5, 19, ROWS-5, T_SOLID);
-    goalC = COLS-3; goalR = ROWS-5;
+    goalR = ROWS-5;
   }
-  else if (theme === 5){
+  else if (pat === 5){
+    // ধস সিঁড়ি
     fillRectTiles(4, ROWS-4, 6, ROWS-4, T_CRUMBLE);
     fillRectTiles(9, ROWS-5, 10, ROWS-5, T_SOLID);
     fillRectTiles(12, ROWS-3, 14, ROWS-3, T_CRUMBLE);
     fillRectTiles(17, ROWS-5, 19, ROWS-5, T_SOLID);
-    goalC = COLS-3; goalR = ROWS-5;
+    goalR = ROWS-5;
   }
-  else if (theme === 6){
+  else if (pat === 6){
+    // ভাসমান প্ল্যাটফর্ম
     fillRectTiles(4, ROWS-3, 5, ROWS-3, T_SOLID);
     fillRectTiles(8, ROWS-5, 9, ROWS-5, T_SOLID);
     fillRectTiles(12, ROWS-4, 14, ROWS-4, T_SOLID);
     setTile(13, ROWS-4, T_CRUMBLE);
     fillRectTiles(17, ROWS-6, 19, ROWS-6, T_SOLID);
-    goalC = COLS-3; goalR = ROWS-6;
+    goalR = ROWS-6;
   }
-  else {
+  else if (pat === 7){
+    // উচ্চতা পরিবর্তনশীল
     fillRectTiles(4, ROWS-4, 6, ROWS-4, T_SOLID);
     fillRectTiles(12, ROWS-5, 14, ROWS-5, T_CRUMBLE);
     fillRectTiles(17, ROWS-4, 19, ROWS-4, T_SOLID);
-    goalC = COLS-3; goalR = ROWS-5;
+    goalR = ROWS-5;
+  }
+  else if (pat === 8){
+    // দুই তলা
+    fillRectTiles(4, ROWS-5, 7, ROWS-5, T_SOLID);
+    fillRectTiles(12, ROWS-2, 13, ROWS-1, T_EMPTY);
+    setTile(12, ROWS-1, T_SPIKE); setTile(13, ROWS-1, T_SPIKE);
+    fillRectTiles(16, ROWS-6, 19, ROWS-6, T_SOLID);
+    setTile(17, ROWS-6, T_CRUMBLE);
+    goalR = ROWS-6;
+  }
+  else {
+    // মিক্স
+    fillRectTiles(4, ROWS-4, 6, ROWS-4, T_SOLID);
+    fillRectTiles(12, ROWS-5, 14, ROWS-5, T_CRUMBLE);
+    fillRectTiles(17, ROWS-4, 19, ROWS-4, T_SOLID);
+    fillRectTiles(22, ROWS-2, 23, ROWS-1, T_EMPTY);
+    setTile(22, ROWS-1, T_SPIKE); setTile(23, ROWS-1, T_SPIKE);
+    goalR = ROWS-5;
   }
 
+  /* -------- প্লেয়ার ও গোল -------- */
   player = {
     x: startC * TILE, y: startR * TILE + (TILE - PLAYER_H),
     w: PLAYER_W, h: PLAYER_H,
@@ -501,7 +635,7 @@ function buildRoadmap(lv, rng){
   };
 
   /* =========================================================
-     সেকশনভিত্তিক ফাঁদ — একসাথে সব নয়
+     সেকশনভিত্তিক ফাঁদ (একসাথে সব নয়)
      ========================================================= */
   const zStarts = [Z1, Z2, Z3];
   const zEnds   = [Z2-1, Z3-1, COLS-1];
@@ -509,15 +643,11 @@ function buildRoadmap(lv, rng){
   for (let zi = 0; zi < 3; zi++){
     const cs = zStarts[zi], ce = zEnds[zi];
     const zone = {
-      index: zi,
-      xMin: cs * TILE,
-      xMax: ce * TILE,
+      index: zi, xMin: cs*TILE, xMax: ce*TILE,
       active: zi === 0,
-      traps: [],
-      hazards: [],
+      traps: [], hazards: [],
     };
 
-    /* ---- Z1: একটি ট্র্যাপ ---- */
     if (zi === 0){
       const dc = cs + 4;
       zone.traps.push({
@@ -535,7 +665,6 @@ function buildRoadmap(lv, rng){
       });
     }
 
-    /* ---- Z2: স্পাইক পপ + করাত ---- */
     if (zi === 1){
       const sc = cs + 3;
       zone.traps.push({
@@ -561,7 +690,6 @@ function buildRoadmap(lv, rng){
       });
     }
 
-    /* ---- Z3: ছাদ স্পাইক + স্টম্পার + একবার গোল সরানো ---- */
     if (zi === 2){
       const cc = cs + 2;
       zone.traps.push({
@@ -585,13 +713,11 @@ function buildRoadmap(lv, rng){
           });
         }
       });
-
       zone.hazards.push({
         type: 'stomper', col: cs + 5, topRow: 4,
         y: 5*TILE, minY: 5*TILE, maxY: (ROWS-4)*TILE,
         phase: 0, speed: STOMPER_SPEED
       });
-
       zone.traps.push({
         type: 'goalDodgeOnce',
         trigger: { x: (ce - 5)*TILE, y: 2*TILE, w: 5*TILE, h: 9*TILE },
@@ -605,7 +731,6 @@ function buildRoadmap(lv, rng){
       });
     }
 
-    /* ---- টেলিপোর্ট (লেভেল ১০+) — শুধু Z2 ---- */
     if (lv >= 10 && zi === 1){
       zone.traps.push({
         type: 'teleport',
@@ -621,7 +746,6 @@ function buildRoadmap(lv, rng){
       });
     }
 
-    // hazards origin save
     for (const h of zone.hazards){
       h.ox = h.x; h.oy = h.y;
       h.initialDir = h.dir;
@@ -649,8 +773,6 @@ function buildRoadmap(lv, rng){
   hudZone.textContent   = '১/৩';
   hudDeaths.textContent = toBn(deaths);
   hudTime.textContent   = '০:০০';
-
-  snapCamera();
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -765,7 +887,6 @@ function restartLevel(){
   if (pendingTimer){ clearTimeout(pendingTimer); pendingTimer = null; }
   state = 'play';
   softReset();
-  snapCamera();
   initAudio();
 }
 restartBtn.addEventListener('click', restartLevel);
@@ -846,8 +967,6 @@ function softReset(){
   levelTime = 0;
   hudTime.textContent = '০:০০';
   hudZone.textContent = '১/৩';
-
-  snapCamera();
 }
 
 function win(){
@@ -882,21 +1001,6 @@ function showComplete(){
     buildRoadmap(1, mulberry32(1 * 7919 + 42));
   };
   overlay.classList.remove('hidden');
-}
-
-/* ═══════════════════════════════════════════════════════
-   ক্যামেরা
-   ═══════════════════════════════════════════════════════ */
-function cameraTarget(){
-  const tx = clamp(player.x + player.w/2 - viewW/2, 0, Math.max(0, W - viewW));
-  const ty = clamp(player.y + player.h/2 - viewH/2, 0, Math.max(0, H - viewH));
-  return { tx, ty };
-}
-function snapCamera(){
-  if (!player) return;
-  const t = cameraTarget();
-  camX = t.tx;
-  camY = t.ty;
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -945,7 +1049,6 @@ function update(dt){
     }
   }
 
-  // hazards আপডেট
   for (const z of zones){
     if (!z.active) continue;
     for (const h of z.hazards){
@@ -976,15 +1079,6 @@ function update(dt){
       }
     }
     z.hazards = z.hazards.filter(h => h.type !== 'fallingSpike' || !h.dead);
-  }
-
-  if (player){
-    const t = cameraTarget();
-    const k = Math.min(1, dt * 10);
-    camX += (t.tx - camX) * k;
-    camY += (t.ty - camY) * k;
-    camX = clamp(camX, 0, Math.max(0, W - viewW));
-    camY = clamp(camY, 0, Math.max(0, H - viewH));
   }
 
   if (state !== 'play') return;
@@ -1029,7 +1123,6 @@ function update(dt){
 
   updateZones();
 
-  // ক্রাম্বল
   {
     const l = Math.floor(player.x / TILE);
     const r = Math.floor((player.x + player.w - 0.01) / TILE);
@@ -1059,7 +1152,6 @@ function update(dt){
 
   if (player.y > H + 30){ die(); return; }
 
-  // স্পাইক টাইল
   {
     const l = Math.floor(player.x / TILE);
     const r = Math.floor((player.x + player.w - 0.01) / TILE);
@@ -1075,7 +1167,6 @@ function update(dt){
     }
   }
 
-  // hazards কলিশন (শুধু সক্রিয় সেকশনে)
   for (const z of zones){
     if (!z.active) continue;
     for (const h of z.hazards){
@@ -1095,7 +1186,6 @@ function update(dt){
     }
   }
 
-  // ট্রল ট্রিগার
   for (const z of zones){
     if (!z.active) continue;
     for (const tr of z.traps){
@@ -1107,23 +1197,20 @@ function update(dt){
     }
   }
 
-  // গোল = জয়
-  if (rectOverlap(player, goal)){
-    win();
-  }
+  if (rectOverlap(player, goal)) win();
 }
 
 /* ═══════════════════════════════════════════════════════
-   রেন্ডার
+   রেন্ডার (সরাসরি WORLD → SCREEN, ব্ল্যাক স্ক্রিন নেই)
    ═══════════════════════════════════════════════════════ */
 function drawSolid(x, y){
   const p = 1.5;
-  ctx.fillStyle = '#1b2735';
+  ctx.fillStyle = curTheme.solid;
   ctx.fillRect(x+p, y+p, TILE-p*2, TILE-p*2);
-  ctx.strokeStyle = 'rgba(90,140,200,.35)';
+  ctx.strokeStyle = curTheme.solidEdge;
   ctx.lineWidth = 1;
   ctx.strokeRect(x+p+.5, y+p+.5, TILE-p*2-1, TILE-p*2-1);
-  ctx.fillStyle = 'rgba(120,180,255,.14)';
+  ctx.fillStyle = 'rgba(255,255,255,.06)';
   ctx.fillRect(x+p+2, y+p+2, TILE-p*2-4, 2);
 }
 function drawCrumble(cx, cy, idx){
@@ -1172,9 +1259,9 @@ function drawGoal(){
 function drawPlayer(){
   const { x, y, w, h, facing } = player;
   ctx.save();
-  ctx.shadowColor = '#4cc9f0';
+  ctx.shadowColor = curTheme.accent;
   ctx.shadowBlur = 12;
-  ctx.fillStyle = '#4cc9f0';
+  ctx.fillStyle = curTheme.accent;
   ctx.fillRect(x, y, w, h);
   ctx.restore();
   ctx.fillStyle = '#fff';
@@ -1245,14 +1332,14 @@ function drawHazards(){
 }
 
 function render(){
-  // ১) পরিষ্কার ব্যাকগ্রাউন্ড
+  if (!tiles || !player) return;
+
+  /* ১) ক্যানভাস ক্লিয়ার */
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#070a0f';
   ctx.fillRect(0, 0, cssW, cssH);
 
-  if (!tiles || !player) return;
-
-  // শেক
+  /* শেক অফসেট */
   let shx = 0, shy = 0;
   if (shakeTimer > 0){
     const s = Math.min(shakeTimer, 0.3) * 26;
@@ -1260,19 +1347,19 @@ function render(){
     shy = (Math.random() - 0.5) * s;
   }
 
-  // ২) ওয়ার্ল্ড রেন্ডার
+  /* ২) WORLD রেন্ডার */
   ctx.save();
-  ctx.scale(viewScale, viewScale);
-  ctx.translate(-camX + shx, -camY + shy);
+  ctx.translate(offsetX + shx, offsetY + shy);
+  ctx.scale(renderScale, renderScale);
 
-  // ব্যাকগ্রাউন্ড
+  /* থিম ব্যাকগ্রাউন্ড */
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0b1018');
-  bg.addColorStop(1, '#06090d');
+  bg.addColorStop(0, curTheme.bg0);
+  bg.addColorStop(1, curTheme.bg1);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // সেকশন সীমানা
+  /* সেকশন সীমানা */
   for (let i = 1; i < zones.length; i++){
     const z = zones[i];
     ctx.strokeStyle = z.active ? 'rgba(255,184,77,.35)' : 'rgba(90,140,200,.10)';
@@ -1285,8 +1372,8 @@ function render(){
     ctx.setLineDash([]);
   }
 
-  // গ্রিড
-  ctx.strokeStyle = 'rgba(90,140,200,.05)';
+  /* গ্রিড */
+  ctx.strokeStyle = 'rgba(120,180,255,.05)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let c = 0; c <= COLS; c++){
@@ -1297,7 +1384,7 @@ function render(){
   }
   ctx.stroke();
 
-  // টাইল
+  /* টাইল */
   for (let r = 0; r < ROWS; r++){
     for (let c = 0; c < COLS; c++){
       const idx = r*COLS + c;
@@ -1308,7 +1395,7 @@ function render(){
     }
   }
 
-  // ওয়ার্নিং
+  /* ওয়ার্নিং */
   for (const w of warnings){
     const a = 1 - (w.timer / w.total);
     ctx.fillStyle = 'rgba(255,80,85,' + (0.18 + 0.35 * Math.abs(Math.sin(a * Math.PI * 3))) + ')';
@@ -1319,7 +1406,7 @@ function render(){
   drawGoal();
   if (state !== 'dead') drawPlayer();
 
-  // পার্টিকেল
+  /* পার্টিকেল */
   for (const p of particles){
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;
@@ -1329,32 +1416,14 @@ function render(){
 
   ctx.restore();
 
-  // ৩) স্ক্রিন স্পেস ওভারলে
+  /* ৩) স্ক্রিন স্পেস ওভারলে */
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  if (state === 'play' && goal){
-    const gx = (goal.x + goal.w/2 - camX) * viewScale;
-    const gy = (goal.y + goal.h/2 - camY) * viewScale;
-    if (gx < -6 || gx > cssW + 6 || gy < -6 || gy > cssH + 6){
-      const m = 18;
-      let ax = clamp(gx, m, cssW - m);
-      let ay = clamp(gy, m, cssH - m);
-      let ang = Math.atan2(gy - ay, gx - ax);
-      ctx.save();
-      ctx.translate(ax, ay);
-      ctx.rotate(ang);
-      ctx.shadowColor = '#2ecc71';
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = '#2ecc71';
-      ctx.beginPath();
-      ctx.moveTo(10, 0);
-      ctx.lineTo(-7, -7);
-      ctx.lineTo(-7, 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-  }
+  /* থিম নাম (উপরে বাম) */
+  ctx.fillStyle = 'rgba(255,255,255,.20)';
+  ctx.font = 'bold 10px system-ui,sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(curTheme.name, 8, 14);
 
   if (state === 'dead'){
     ctx.fillStyle = 'rgba(229,72,77,.28)';
@@ -1398,7 +1467,7 @@ function loop(now){
 }
 
 /* ═══════════════════════════════════════════════════════
-   ক্যানভাস ফিট
+   ক্যানভাস ফিট — letterbox (গেম পুরোটা দেখাবে, ফাঁকা জায়গা কালো)
    ═══════════════════════════════════════════════════════ */
 function fitCanvas(){
   const rect = stage.getBoundingClientRect();
@@ -1413,17 +1482,12 @@ function fitCanvas(){
   canvas.style.width  = cssW + 'px';
   canvas.style.height = cssH + 'px';
 
-  // কভার স্কেল: পুরো স্টেজ ভরাট করবে
-  const coverScale = Math.max(cssW / W, cssH / H);
-  viewScale = coverScale;
-  viewW = cssW / viewScale;
-  viewH = cssH / viewScale;
-
-  // viewW/viewH ম্যাপের চেয়ে বড় হতে পারে — ক্যামেরা ক্ল্যাম্প
-  camX = clamp(camX, 0, Math.max(0, W - viewW));
-  camY = clamp(camY, 0, Math.max(0, H - viewH));
-
-  if (player) snapCamera();
+  /* fit-contain: পুরো WORLD দৃশ্যমান */
+  renderScale = Math.min(cssW / W, cssH / H);
+  const drawW = W * renderScale;
+  const drawH = H * renderScale;
+  offsetX = Math.floor((cssW - drawW) / 2);
+  offsetY = Math.floor((cssH - drawH) / 2);
 }
 
 window.addEventListener('resize', fitCanvas);
@@ -1433,6 +1497,131 @@ if (typeof ResizeObserver !== 'undefined'){
   const ro = new ResizeObserver(() => fitCanvas());
   ro.observe(stage);
 }
+
+/* ═══════════════════════════════════════════════════════
+   ⭐ ভিডিও রেকর্ডিং (Canvas captureStream + MediaRecorder)
+   ═══════════════════════════════════════════════════════ */
+function pickMime(){
+  const types = [
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+    'video/mp4'
+  ];
+  for (const t of types){
+    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return '';
+}
+
+function startRecording(){
+  if (isRecording) return;
+  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream){
+    alert('এই ব্রাউজারে ভিডিও রেকর্ডিং সাপোর্ট করে না।');
+    return;
+  }
+  try {
+    const stream = canvas.captureStream(30);
+    const mime = pickMime();
+    mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    recChunks = [];
+    mediaRecorder.ondataavailable = e => {
+      if (e.data && e.data.size > 0) recChunks.push(e.data);
+    };
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(recChunks, { type: mime || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      recordings.push({
+        id: Date.now() + '_' + Math.floor(Math.random()*999),
+        level: level,
+        blob, url,
+        size: blob.size,
+        time: new Date()
+      });
+      renderRecList();
+    };
+    mediaRecorder.start();
+    isRecording = true;
+    recBtn.classList.add('rec');
+    recBtn.textContent = '⏹';
+    recInd.classList.add('on');
+    if (recListBtn) recListBtn.textContent = '📁';
+  } catch(e){
+    alert('রেকর্ডিং শুরু করা যায়নি: ' + e.message);
+  }
+}
+
+function stopRecording(){
+  if (!isRecording || !mediaRecorder) return;
+  try { mediaRecorder.stop(); } catch(e){}
+  isRecording = false;
+  mediaRecorder = null;
+  recBtn.classList.remove('rec');
+  recBtn.textContent = '⏺';
+  recInd.classList.remove('on');
+}
+
+recBtn.addEventListener('click', () => {
+  if (isRecording) stopRecording();
+  else startRecording();
+});
+
+/* ═══════════════════════════════════════════════════════
+   ⭐ রেকর্ডিং লিস্ট UI — ডাউনলোড ও ডিলিট
+   ═══════════════════════════════════════════════════════ */
+function fmtBytes(b){
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
+  return (b/1024/1024).toFixed(2) + ' MB';
+}
+
+function renderRecList(){
+  if (!recordings.length){
+    recListEl.innerHTML = '<div class="rec-empty">কোনো রেকর্ডিং নেই।<br>⏺ চেপে রেকর্ড শুরু করুন।</div>';
+    return;
+  }
+  recListEl.innerHTML = '';
+  for (const r of recordings){
+    const div = document.createElement('div');
+    div.className = 'rec-item';
+
+    const info = document.createElement('div');
+    info.className = 'info';
+    const title = document.createElement('div');
+    title.textContent = 'লেভেল ' + toBn(r.level) + ' · ' + fmtBytes(r.size);
+    const sub = document.createElement('div');
+    sub.textContent = r.time.toLocaleTimeString();
+    info.appendChild(title);
+    info.appendChild(sub);
+
+    const dl = document.createElement('a');
+    dl.href = r.url;
+    dl.download = 'level-' + r.level + '-' + r.id + '.webm';
+    dl.textContent = '⬇';
+
+    const del = document.createElement('button');
+    del.textContent = '🗑';
+    del.onclick = () => {
+      try { URL.revokeObjectURL(r.url); } catch(e){}
+      const idx = recordings.findIndex(x => x.id === r.id);
+      if (idx >= 0) recordings.splice(idx, 1);
+      renderRecList();
+    };
+
+    div.appendChild(info);
+    div.appendChild(dl);
+    div.appendChild(del);
+    recListEl.appendChild(div);
+  }
+}
+
+recListBtn.addEventListener('click', () => {
+  renderRecList();
+  recModal.classList.add('open');
+});
+recClose.addEventListener('click', () => {
+  recModal.classList.remove('open');
+});
 
 /* ═══════════════════════════════════════════════════════
    ব্যানার অটো রিফ্রেশ
@@ -1457,6 +1646,7 @@ function refreshBanner(){
    ═══════════════════════════════════════════════════════ */
 loadProgress();
 buildRoadmap(level, mulberry32(level * 7919 + 42));
+fitCanvas();
 
 refreshBanner();
 setInterval(refreshBanner, 30 * 1000);
