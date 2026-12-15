@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Level Devil — ট্র্যাপ গেম</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{
+    height:100%;background:#05070a;color:#e6edf3;
+    font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+    overflow:hidden;touch-action:none;
+    user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #app{
+    height:100%;display:flex;flex-direction:column;
+    align-items:center;gap:6px;padding:6px;
+  }
+
+  /* ===== ব্যানার ৬০০×৩০০ (শুধু ছবি) ===== */
+  #banner-wrap{
+    width:600px;max-width:100%;max-height:30vh;
+    aspect-ratio:2/1;
+    background:#0a0e14;border-radius:8px;overflow:hidden;
+    flex-shrink:0;display:flex;align-items:center;justify-content:center;
+    position:relative;
+  }
+  #banner{width:100%;height:100%;object-fit:contain;display:block;}
+  #banner-fallback{
+    display:none;color:#4a6076;font-size:12px;
+    text-align:center;padding:16px;line-height:1.5;
+  }
+
+  /* ===== HUD ===== */
+  #hud{
+    width:100%;max-width:600px;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:0 8px;font-size:13px;font-weight:700;
+    color:#8fb4d6;flex-shrink:0;
+  }
+  #hud b{color:#4cc9f0;}
+  #fs-btn{
+    width:36px;height:36px;border-radius:8px;
+    background:rgba(20,30,45,.8);
+    border:1px solid rgba(90,140,200,.3);
+    color:#8fb4d6;font-size:16px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  #fs-btn:active{transform:scale(.95);}
+
+  /* ===== স্টেজ ===== */
+  #stage{
+    flex:1 1 auto;min-height:0;width:100%;
+    display:flex;align-items:center;justify-content:center;
+  }
+  canvas{
+    display:block;border-radius:10px;background:#080b10;
+    box-shadow:0 0 0 1px rgba(90,140,200,.15),0 10px 30px rgba(0,0,0,.6);
+    touch-action:none;
+  }
+
+  /* ===== টাচ কন্ট্রোল ===== */
+  #controls{
+    position:fixed;bottom:14px;left:0;right:0;
+    display:none;justify-content:space-between;
+    padding:0 16px;pointer-events:none;z-index:10;
+  }
+  #controls.visible{display:flex;}
+  .ctrl-group{display:flex;gap:10px;}
+  #controls button{
+    pointer-events:auto;width:60px;height:60px;
+    border-radius:50%;
+    background:rgba(20,30,45,.65);
+    border:2px solid rgba(90,140,200,.35);
+    color:#8fb4d6;font-size:22px;
+    display:flex;align-items:center;justify-content:center;
+    touch-action:none;
+  }
+  #controls button:active{
+    background:rgba(76,201,240,.25);
+    border-color:rgba(76,201,240,.6);
+  }
+
+  /* ===== হিন্ট ===== */
+  #hint{
+    flex-shrink:0;font-size:11px;color:#3a4a5a;
+    text-align:center;padding-bottom:2px;
+  }
+
+  /* ===== ওভারলে ===== */
+  #overlay{
+    position:fixed;inset:0;background:rgba(4,7,11,.92);
+    display:flex;align-items:center;justify-content:center;
+    z-index:50;padding:20px;backdrop-filter:blur(4px);
+  }
+  #overlay.hidden{display:none;}
+  .overlay-box{
+    max-width:340px;width:100%;text-align:center;
+    background:linear-gradient(160deg,#101d2b,#0a1219);
+    border:1px solid rgba(90,140,200,.25);
+    border-radius:18px;padding:28px 22px;
+    box-shadow:0 20px 60px rgba(0,0,0,.7);
+  }
+  .overlay-box h2{font-size:22px;margin-bottom:10px;color:#4cc9f0;}
+  .overlay-box p{font-size:14px;color:#8fb4d6;line-height:1.6;margin-bottom:20px;}
+  .overlay-box button{
+    width:100%;padding:12px;border:0;border-radius:10px;
+    background:linear-gradient(135deg,#2ecc71,#1fa85c);
+    color:#04140b;font-weight:800;font-size:15px;cursor:pointer;
+  }
+  .overlay-box button:active{transform:scale(.97);}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- ✅ ব্যানার (৬০০×৩০০) — banner.png বাইরে থেকে বদলালেই অটো আপডেট -->
+  <div id="banner-wrap">
+    <img id="banner" src="banner.png" alt="বিজ্ঞাপন">
+    <div id="banner-fallback">ব্যানার লোড হয়নি<br><small>banner.png ফাইল রাখুন</small></div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <span>লেভেল <b id="hud-level">১</b> / ১০০</span>
+    <span>মৃত্যু <b id="hud-deaths">০</b></span>
+    <span>সময় <b id="hud-time">০:০০</b></span>
+    <button id="fs-btn" title="ফুলস্ক্রিন">⛶</button>
+  </div>
+
+  <!-- স্টেজ -->
+  <div id="stage">
+    <canvas id="cv"></canvas>
+  </div>
+
+  <div id="hint">← → মুভ · স্পেস জাম্প · R রিস্টার্ট</div>
+</div>
+
+<!-- টাচ কন্ট্রোল -->
+<div id="controls">
+  <div class="ctrl-group">
+    <button id="btn-left">◀</button>
+    <button id="btn-right">▶</button>
+  </div>
+  <button id="btn-jump">⬆</button>
+</div>
+
+<!-- ওভারলে -->
+<div id="overlay" class="hidden">
+  <div class="overlay-box">
+    <h2 id="ov-title"></h2>
+    <p id="ov-text"></p>
+    <button id="ov-btn"></button>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ═══════════════════════════════════════════════════════
+   কনফিগারেশন
+   ═══════════════════════════════════════════════════════ */
+const TILE = 24;
+const COLS = 24;
+const ROWS = 14;
+const W = COLS * TILE; // 576
+const H = ROWS * TILE; // 336
+
+const GRAVITY   = 1400;
+const MOVE_SPEED= 170;
+const JUMP_VEL  = -520;
+const MAX_FALL  = 700;
+
+const T_EMPTY = 0;
+const T_SOLID = 1;
+const T_SPIKE = 2;
+
+const MAX_LEVEL = 100;
+
+const GROUND_TOP_ROW = ROWS - 3;
+const GROUND_TOP_Y   = (ROWS - 2) * TILE;
+
+const PLAYER_W = 18;
+const PLAYER_H = 18;
+const GOAL_W   = 20;
+const GOAL_H   = 28;
+
+/* ═══════════════════════════════════════════════════════
+   DOM
+   ═══════════════════════════════════════════════════════ */
+const canvas    = document.getElementById('cv');
+const ctx       = canvas.getContext('2d');
+const stage     = document.getElementById('stage');
+const hudLevel  = document.getElementById('hud-level');
+const hudDeaths = document.getElementById('hud-deaths');
+const hudTime   = document.getElementById('hud-time');
+const overlay   = document.getElementById('overlay');
+const ovTitle   = document.getElementById('ov-title');
+const ovText    = document.getElementById('ov-text');
+const ovBtn     = document.getElementById('ov-btn');
+const fsBtn     = document.getElementById('fs-btn');
+const banner    = document.getElementById('banner');
+const bannerFb  = document.getElementById('banner-fallback');
+const controls  = document.getElementById('controls');
+
+canvas.width  = W;
+canvas.height = H;
+
+/* ═══════════════════════════════════════════════════════
+   স্টেট
+   ═══════════════════════════════════════════════════════ */
+let level = 1;
+let deaths = 0;
+let levelTime = 0;
+let state = 'play'; // play | dead | win | done
+
+let tiles = null;
+let baseTiles = null;
+let trolls = [];
+let pendingActions = [];
+let entities = [];
+let player = null;
+let goal = null;
+
+let shakeTimer = 0;
+let reverseTimer = 0;
+let levelIntroTimer = 0;
+
+/* ═══════════════════════════════════════════════════════
+   বাংলা সংখ্যা
+   ═══════════════════════════════════════════════════════ */
+function toBn(n){
+  const d = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+  return String(n).replace(/\d/g, x => d[+x]);
+}
+function fmtTime(sec){
+  const m = Math.floor(sec/60);
+  const s = Math.floor(sec%60);
+  return toBn(m) + ':' + toBn(s<10 ? '0'+s : s);
+}
+
+/* ═══════════════════════════════════════════════════════
+   সাউন্ড (Web Audio API — কোনো ফাইল লাগে না)
+   ═══════════════════════════════════════════════════════ */
+let audioCtx = null;
+function initAudio(){
+  if (audioCtx) return;
+  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){}
+}
+function playTone(freq, dur, type, vol, slide){
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  try {
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type || 'square';
+    osc.frequency.setValueAtTime(freq, now);
+    if (slide) osc.frequency.linearRampToValueAtTime(freq + slide, now + dur);
+    gain.gain.setValueAtTime(vol || 0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + dur + 0.01);
+  } catch(e){}
+}
+const SFX = {
+  jump:  () => playTone(320, 0.10, 'square', 0.06, 140),
+  land:  () => playTone(110, 0.06, 'square', 0.05),
+  death: () => {
+    playTone(220, 0.12, 'sawtooth', 0.10);
+    setTimeout(() => playTone(160, 0.14, 'sawtooth', 0.10), 100);
+    setTimeout(() => playTone(110, 0.18, 'sawtooth', 0.10), 220);
+  },
+  win: () => {
+    playTone(523, 0.10, 'sine', 0.10);
+    setTimeout(() => playTone(659, 0.10, 'sine', 0.10), 90);
+    setTimeout(() => playTone(784, 0.12, 'sine', 0.10), 180);
+    setTimeout(() => playTone(1047, 0.22, 'sine', 0.12), 270);
+  },
+  trap: () => playTone(190, 0.12, 'square', 0.09, -70),
+  fake: () => {
+    playTone(440, 0.08, 'triangle', 0.08);
+    setTimeout(() => playTone(330, 0.10, 'triangle', 0.08), 70);
+  },
+  pop: () => playTone(620, 0.06, 'triangle', 0.07, -220),
+  reverse: () => {
+    playTone(500, 0.08, 'sine', 0.07);
+    setTimeout(() => playTone(380, 0.08, 'sine', 0.07), 60);
+    setTimeout(() => playTone(280, 0.12, 'sine', 0.07), 120);
+  },
+  teleport: () => {
+    playTone(800, 0.06, 'sine', 0.08, -400);
+    setTimeout(() => playTone(400, 0.10, 'sine', 0.08, -200), 60);
+  },
+};
+
+/* ═══════════════════════════════════════════════════════
+   সিডেড র‍্যান্ডম
+   ═══════════════════════════════════════════════════════ */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ═══════════════════════════════════════════════════════
+   localStorage সেভ / লোড
+   ═══════════════════════════════════════════════════════ */
+function saveProgress(){
+  try {
+    localStorage.setItem('ld_level',  String(level));
+    localStorage.setItem('ld_deaths', String(deaths));
+  } catch(e){}
+}
+function loadProgress(){
+  try {
+    const lv = parseInt(localStorage.getItem('ld_level')  || '1', 10);
+    const dt = parseInt(localStorage.getItem('ld_deaths') || '0', 10);
+    if (lv >= 1 && lv <= MAX_LEVEL) level = lv;
+    if (dt >= 0) deaths = dt;
+  } catch(e){}
+}
+
+/* ═══════════════════════════════════════════════════════
+   লেভেল জেনারেটর
+   ═══════════════════════════════════════════════════════ */
+function findGroundColumn(rng, minC, maxC){
+  for (let a = 0; a < 20; a++){
+    const c = minC + Math.floor(rng() * (maxC - minC));
+    if (c >= 0 && c < COLS && tiles[(ROWS-2)*COLS + c] === T_SOLID) return c;
+  }
+  return minC;
+}
+
+function generateLevel(lv){
+  const rng = mulberry32(lv * 7919 + 42);
+  tiles = new Uint8Array(COLS * ROWS);
+
+  // মাটি: নিচের ২ সারি
+  for (let c = 0; c < COLS; c++){
+    tiles[(ROWS-1)*COLS + c] = T_SOLID;
+    tiles[(ROWS-2)*COLS + c] = T_SOLID;
+  }
+
+  const playerStart = { x: 2*TILE, y: GROUND_TOP_Y - PLAYER_H };
+  const goalStart   = { x: (COLS-3)*TILE + (TILE-GOAL_W)/2,
+                        y: GROUND_TOP_Y - GOAL_H };
+
+  // ---- পিট (গর্ত) — লেভেল ৫+ ----
+  if (lv >= 5){
+    const pitC = 6 + Math.floor(rng() * 8);
+    const pitW = 2 + Math.floor(rng() * 2);
+    for (let c = pitC; c < pitC + pitW && c < COLS - 4; c++){
+      tiles[(ROWS-2)*COLS + c] = T_EMPTY;
+      tiles[(ROWS-1)*COLS + c] = T_EMPTY;
+    }
+  }
+
+  // ---- প্লেয়ার ও গোল ----
+  player = {
+    x: playerStart.x, y: playerStart.y,
+    w: PLAYER_W, h: PLAYER_H,
+    vx: 0, vy: 0,
+    onGround: false, wasOnGround: false,
+    coyote: 0, jumpBuf: 0,
+    facing: 1,
+    startX: playerStart.x, startY: playerStart.y,
+  };
+  goal = {
+    x: goalStart.x, y: goalStart.y,
+    w: GOAL_W, h: GOAL_H,
+    startX: goalStart.x, startY: goalStart.y,
+  };
+
+  // ---- ট্রল তৈরি ----
+  trolls = [];
+  pendingActions = [];
+  entities = [];
+
+  const numTrolls = Math.min(1 + Math.floor(lv / 6), 5);
+
+  const pool = [{ type: 'floorDrop', w: 1 }];
+  if (lv >= 2)  pool.push({ type: 'spikePop',       w: 1   });
+  if (lv >= 3)  pool.push({ type: 'goalMove',       w: 0.9 });
+  if (lv >= 5)  pool.push({ type: 'fakeGoal',       w: 0.6 });
+  if (lv >= 8)  pool.push({ type: 'reverseControls',w: 0.5 });
+  if (lv >= 12) pool.push({ type: 'teleport',       w: 0.45});
+
+  for (let i = 0; i < numTrolls; i++){
+    let totalW = 0;
+    for (const p of pool) totalW += p.w;
+    let r = rng() * totalW;
+    let chosen = pool[0].type;
+    for (const p of pool){
+      r -= p.w;
+      if (r <= 0){ chosen = p.type; break; }
+    }
+    const t = createTroll(chosen, lv, rng);
+    if (t) trolls.push(t);
+  }
+
+  baseTiles = new Uint8Array(tiles);
+
+  state = 'play';
+  levelTime = 0;
+  shakeTimer = 0;
+  reverseTimer = 0;
+  levelIntroTimer = 1.2;
+
+  hudLevel.textContent  = toBn(lv);
+  hudDeaths.textContent = toBn(deaths);
+  hudTime.textContent   = '০:০০';
+}
+
+/* ═══════════════════════════════════════════════════════
+   ট্রল ফ্যাক্টরি
+   ═══════════════════════════════════════════════════════ */
+function createTroll(type, lv, rng){
+  switch (type){
+
+    /* ---- মেঝে ধসে পড়া (৩ টাইল চওড়া) ---- */
+    case 'floorDrop': {
+      const dropStart = Math.max(5, COLS - 7 - Math.floor(rng() * 3));
+      return {
+        type: 'floorDrop',
+        trigger: {
+          x: (dropStart - 1) * TILE,
+          y: (ROWS - 4) * TILE,
+          w: 3 * TILE,
+          h: 4 * TILE,
+        },
+        action: () => {
+          for (let c = dropStart; c < dropStart + 3 && c < COLS - 1; c++){
+            tiles[(ROWS-2)*COLS + c] = T_EMPTY;
+            tiles[(ROWS-1)*COLS + c] = T_EMPTY;
+          }
+          shakeTimer = 0.25;
+          SFX.trap();
+        },
+        fired: false,
+      };
+    }
+
+    /* ---- স্পাইক পপ ---- */
+    case 'spikePop': {
+      const targetC = 5 + Math.floor(rng() * 12);
+      const targetR = GROUND_TOP_ROW;
+      return {
+        type: 'spikePop',
+        trigger: {
+          x: (targetC - 1) * TILE,
+          y: (ROWS - 4) * TILE,
+          w: 3 * TILE,
+          h: 4 * TILE,
+        },
+        action: () => {
+          entities.push({
+            type: 'warning',
+            x: targetC * TILE, y: targetR * TILE,
+            w: TILE, h: TILE,
+            timer: 0.16, total: 0.16,
+          });
+          pendingActions.push({
+            timer: 0.16,
+            fn: () => {
+              if (tiles && targetR >= 0 && targetR < ROWS &&
+                  targetC >= 0 && targetC < COLS){
+                tiles[targetR*COLS + targetC] = T_SPIKE;
+              }
+              SFX.pop();
+              shakeTimer = 0.12;
+            },
+          });
+        },
+        fired: false,
+      };
+    }
+
+    /* ---- গোল পালায় ---- */
+    case 'goalMove': {
+      return {
+        type: 'goalMove',
+        trigger: {
+          x: (COLS - 6) * TILE,
+          y: (ROWS - 4) * TILE,
+          w: 5 * TILE, h: 4 * TILE,
+        },
+        action: () => {
+          let newC;
+          if (goal.x > W / 2) newC = findGroundColumn(rng, 2, 6);
+          else                newC = findGroundColumn(rng, COLS - 8, COLS - 3);
+          goal.x = newC * TILE + (TILE - GOAL_W) / 2;
+          goal.y = GROUND_TOP_Y - GOAL_H;
+          SFX.fake();
+          shakeTimer = 0.15;
+        },
+        fired: false,
+      };
+    }
+
+    /* ---- ভুয়া গোল ---- */
+    case 'fakeGoal': {
+      return {
+        type: 'fakeGoal',
+        trigger: null,
+        fired: false,
+      };
+    }
+
+    /* ---- কন্ট্রোল উল্টানো ---- */
+    case 'reverseControls': {
+      const triggerC = 4 + Math.floor(rng() * 10);
+      return {
+        type: 'reverseControls',
+        trigger: {
+          x: triggerC * TILE,
+          y: (ROWS - 4) * TILE,
+          w: 3 * TILE, h: 4 * TILE,
+        },
+        action: () => {
+          reverseTimer = 1.6;
+          SFX.reverse();
+          shakeTimer = 0.15;
+        },
+        fired: false,
+      };
+    }
+
+    /* ---- টেলিপোর্ট ---- */
+    case 'teleport': {
+      return {
+        type: 'teleport',
+        trigger: {
+          x: (COLS - 5) * TILE,
+          y: (ROWS - 4) * TILE,
+          w: 4 * TILE, h: 4 * TILE,
+        },
+        action: () => {
+          player.x = player.startX;
+          player.y = player.startY;
+          player.vx = 0; player.vy = 0;
+          SFX.teleport();
+          shakeTimer = 0.2;
+        },
+        fired: false,
+      };
+    }
+  }
+  return null;
+}
+
+/* ═══════════════════════════════════════════════════════
+   কলিশন
+   ═══════════════════════════════════════════════════════ */
+function isSolid(cx, cy){
+  if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return true;
+  return tiles[cy*COLS + cx] === T_SOLID;
+}
+function isSpike(cx, cy){
+  if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return false;
+  return tiles[cy*COLS + cx] === T_SPIKE;
+}
+
+function resolveX(ent, dx){
+  if (dx === 0) return;
+  const left   = Math.floor(ent.x / TILE);
+  const right  = Math.floor((ent.x + ent.w - 0.01) / TILE);
+  const top    = Math.floor(ent.y / TILE);
+  const bottom = Math.floor((ent.y + ent.h - 0.01) / TILE);
+
+  if (dx > 0){
+    for (let cy = top; cy <= bottom; cy++){
+      if (isSolid(right, cy)){ ent.x = right*TILE - ent.w; ent.vx = 0; return; }
+    }
+  } else {
+    for (let cy = top; cy <= bottom; cy++){
+      if (isSolid(left, cy)){ ent.x = (left+1)*TILE; ent.vx = 0; return; }
+    }
+  }
+}
+
+function resolveY(ent, dy){
+  if (dy === 0) return;
+  const left   = Math.floor(ent.x / TILE);
+  const right  = Math.floor((ent.x + ent.w - 0.01) / TILE);
+  const top    = Math.floor(ent.y / TILE);
+  const bottom = Math.floor((ent.y + ent.h - 0.01) / TILE);
+
+  if (dy > 0){
+    for (let cx = left; cx <= right; cx++){
+      if (isSolid(cx, bottom)){
+        ent.y = bottom*TILE - ent.h;
+        ent.vy = 0; ent.onGround = true; return;
+      }
+    }
+  } else {
+    for (let cx = left; cx <= right; cx++){
+      if (isSolid(cx, top)){ ent.y = (top+1)*TILE; ent.vy = 0; return; }
+    }
+  }
+}
+
+function rectsOverlap(a, b){
+  return a.x < b.x + b.w && a.x + a.w > b.x &&
+         a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/* ═══════════════════════════════════════════════════════
+   ইনপুট
+   ═══════════════════════════════════════════════════════ */
+const input = { left:false, right:false, jump:false, jumpPressed:false };
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft'  || k === 'a') input.left  = true;
+  if (k === 'arrowright' || k === 'd') input.right = true;
+  if (k === ' ' || k === 'arrowup' || k === 'w'){
+    if (!input.jump) input.jumpPressed = true;
+    input.jump = true;
+  }
+  if (k === 'r') softReset();
+  if (['arrowleft','arrowright','arrowup','arrowdown',' '].includes(k)) e.preventDefault();
+  initAudio();
+}, { passive:false });
+
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft'  || k === 'a') input.left  = false;
+  if (k === 'arrowright' || k === 'd') input.right = false;
+  if (k === ' ' || k === 'arrowup' || k === 'w') input.jump = false;
+});
+
+window.addEventListener('mousedown', initAudio, { once:true });
+
+function bindBtn(id, onDown, onUp){
+  const el = document.getElementById(id);
+  if (!el) return;
+  const down = e => { e.preventDefault(); initAudio(); onDown(); };
+  const up   = e => { e.preventDefault(); onUp(); };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup',   up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave',  up);
+}
+bindBtn('btn-left',  () => input.left  = true, () => input.left  = false);
+bindBtn('btn-right', () => input.right = true, () => input.right = false);
+bindBtn('btn-jump',
+  () => { if (!input.jump) input.jumpPressed = true; input.jump = true; },
+  () => input.jump = false
+);
+
+window.addEventListener('touchstart', () => {
+  controls.classList.add('visible');
+  initAudio();
+}, { once:true });
+
+/* ═══════════════════════════════════════════════════════
+   ফুলস্ক্রিন
+   ═══════════════════════════════════════════════════════ */
+fsBtn.addEventListener('click', () => {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && !document.webkitFullscreenElement){
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } else {
+    if (document.exitFullscreen) document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+  initAudio();
+});
+
+/* ═══════════════════════════════════════════════════════
+   মৃত্যু / রিস্টার্ট / জয়
+   ═══════════════════════════════════════════════════════ */
+function die(){
+  if (state !== 'play') return;
+  state = 'dead';
+  deaths++;
+  hudDeaths.textContent = toBn(deaths);
+  SFX.death();
+  shakeTimer = 0.35;
+  saveProgress();
+  setTimeout(() => { if (state === 'dead') softReset(); }, 650);
+}
+
+function softReset(){
+  tiles = new Uint8Array(baseTiles);
+  pendingActions = [];
+  entities = [];
+
+  player.x = player.startX;
+  player.y = player.startY;
+  player.vx = 0; player.vy = 0;
+  player.onGround = false; player.coyote = 0; player.jumpBuf = 0;
+
+  goal.x = goal.startX;
+  goal.y = goal.startY;
+
+  for (const t of trolls) t.fired = false;
+
+  shakeTimer = 0;
+  reverseTimer = 0;
+  state = 'play';
+  levelTime = 0;
+}
+
+function win(){
+  if (state !== 'play') return;
+  state = 'win';
+  SFX.win();
+
+  setTimeout(() => {
+    if (state !== 'win') return;
+    if (level >= MAX_LEVEL){
+      state = 'done';
+      showComplete();
+    } else {
+      level++;
+      saveProgress();
+      generateLevel(level);
+    }
+  }, 500);
+}
+
+function showComplete(){
+  ovTitle.textContent = '🏆 অভিনন্দন!';
+  ovText.textContent  = 'আপনি ১০০টি লেভেলই পার করেছেন!\nমোট মৃত্যু: ' + toBn(deaths);
+  ovBtn.textContent   = 'আবার শুরু করুন';
+  ovBtn.onclick = () => {
+    overlay.classList.add('hidden');
+    deaths = 0; level = 1;
+    saveProgress();
+    generateLevel(1);
+  };
+  overlay.classList.remove('hidden');
+}
+
+/* ═══════════════════════════════════════════════════════
+   আপডেট
+   ═══════════════════════════════════════════════════════ */
+function update(dt){
+  if (shakeTimer > 0)    shakeTimer    -= dt;
+  if (reverseTimer > 0)  reverseTimer  -= dt;
+  if (levelIntroTimer > 0) levelIntroTimer -= dt;
+
+  for (let i = pendingActions.length - 1; i >= 0; i--){
+    const a = pendingActions[i];
+    a.timer -= dt;
+    if (a.timer <= 0){ a.fn(); pendingActions.splice(i, 1); }
+  }
+  for (let i = entities.length - 1; i >= 0; i--){
+    const e = entities[i];
+    if (e.type === 'warning'){
+      e.timer -= dt;
+      if (e.timer <= 0) entities.splice(i, 1);
+    }
+  }
+
+  if (state !== 'play') return;
+
+  levelTime += dt;
+  hudTime.textContent = fmtTime(levelTime);
+
+  // ---- ইনপুট ----
+  let moveX = 0;
+  if (input.left)  moveX -= 1;
+  if (input.right) moveX += 1;
+  if (reverseTimer > 0) moveX = -moveX;
+
+  player.vx = moveX * MOVE_SPEED;
+  if (moveX !== 0) player.facing = moveX > 0 ? 1 : -1;
+
+  // জাম্প
+  if (input.jumpPressed){ player.jumpBuf = 0.1; input.jumpPressed = false; }
+  if (player.jumpBuf > 0) player.jumpBuf -= dt;
+
+  if (player.jumpBuf > 0 && (player.onGround || player.coyote > 0)){
+    player.vy = JUMP_VEL;
+    player.onGround = false;
+    player.coyote = 0;
+    player.jumpBuf = 0;
+    SFX.jump();
+  }
+
+  if (!input.jump && player.vy < -160) player.vy = Math.max(player.vy, -160);
+
+  player.vy += GRAVITY * dt;
+  if (player.vy > MAX_FALL) player.vy = MAX_FALL;
+
+  // X মুভ
+  player.x += player.vx * dt;
+  resolveX(player, player.vx * dt);
+
+  // Y মুভ
+  const wasOnGround = player.onGround;
+  player.onGround = false;
+  player.y += player.vy * dt;
+  resolveY(player, player.vy * dt);
+
+  // কয়োট টাইম
+  if (player.onGround) player.coyote = 0.12;
+  else if (player.coyote > 0) player.coyote -= dt;
+
+  if (!wasOnGround && player.onGround) SFX.land();
+
+  // ম্যাপের বাইরে
+  if (player.y > H + 30){ die(); return; }
+
+  // স্পাইক কলিশন
+  const pL = Math.floor(player.x / TILE);
+  const pR = Math.floor((player.x + player.w - 0.01) / TILE);
+  const pT = Math.floor(player.y / TILE);
+  const pB = Math.floor((player.y + player.h - 0.01) / TILE);
+
+  for (let cy = pT; cy <= pB; cy++){
+    for (let cx = pL; cx <= pR; cx++){
+      if (isSpike(cx, cy)){
+        const spikeHit = {
+          x: cx*TILE + 4, y: cy*TILE + TILE*0.45,
+          w: TILE - 8,    h: TILE*0.55,
+        };
+        if (rectsOverlap(player, spikeHit)){ die(); return; }
+      }
+    }
+  }
+
+  // ট্রল ট্রিগার
+  for (const t of trolls){
+    if (t.fired) continue;
+
+    if (t.type === 'fakeGoal'){
+      if (rectsOverlap(player, goal)){
+        t.fired = true;
+        const newC = player.x < W/2
+          ? findGroundColumn(mulberry32(level*9999), COLS-8, COLS-3)
+          : findGroundColumn(mulberry32(level*9999), 2, 6);
+        goal.x = newC * TILE + (TILE - GOAL_W)/2;
+        goal.y = GROUND_TOP_Y - GOAL_H;
+        SFX.fake();
+        shakeTimer = 0.25;
+      }
+      continue;
+    }
+
+    if (t.trigger && rectsOverlap(player, t.trigger)){
+      t.fired = true;
+      t.action();
+    }
+  }
+
+  // গোল কলিশন
+  if (rectsOverlap(player, goal)){
+    const hasFake = trolls.some(t => t.type === 'fakeGoal' && !t.fired);
+    if (!hasFake) win();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   রেন্ডার
+   ═══════════════════════════════════════════════════════ */
+function drawTile(x, y){
+  const pad = 1.5;
+  ctx.fillStyle = '#1b2735';
+  ctx.fillRect(x+pad, y+pad, TILE-pad*2, TILE-pad*2);
+  ctx.strokeStyle = 'rgba(90,140,200,.35)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x+pad+0.5, y+pad+0.5, TILE-pad*2-1, TILE-pad*2-1);
+  ctx.fillStyle = 'rgba(120,180,255,.14)';
+  ctx.fillRect(x+pad+2, y+pad+2, TILE-pad*2-4, 2);
+}
+function drawSpike(x, y){
+  ctx.beginPath();
+  ctx.moveTo(x+TILE/2, y+3);
+  ctx.lineTo(x+TILE-3, y+TILE-2);
+  ctx.lineTo(x+3, y+TILE-2);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(x, y, x, y+TILE);
+  g.addColorStop(0, '#ff6b6f');
+  g.addColorStop(1, '#a81e22');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,170,170,.5)';
+  ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x+TILE/2, y+5);
+  ctx.lineTo(x+TILE/2-3, y+TILE-5);
+  ctx.strokeStyle = 'rgba(255,255,255,.2)';
+  ctx.stroke();
+}
+function drawGoal(){
+  const { x, y, w, h } = goal;
+  const pulse = 1 + Math.sin(performance.now()/300) * 0.04;
+
+  ctx.save();
+  ctx.shadowColor = '#2ecc71';
+  ctx.shadowBlur = 16 * pulse;
+  ctx.fillStyle = '#2ecc71';
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+
+  ctx.fillStyle = '#145c37';
+  ctx.fillRect(x+3, y+3, w-6, h-6);
+
+  ctx.fillStyle = '#ffd700';
+  ctx.beginPath();
+  ctx.arc(x+w-7, y+h*0.55, 2, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(46,204,113,.35)';
+  ctx.fillRect(x+6, y+3, w-12, 3);
+}
+function drawPlayer(){
+  const { x, y, w, h, facing } = player;
+  ctx.save();
+  ctx.shadowColor = '#4cc9f0';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = '#4cc9f0';
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+
+  ctx.fillStyle = '#fff';
+  const ex1 = x + 4 + (facing > 0 ? 0 : 1);
+  const ex2 = x + w - 7 + (facing > 0 ? 0 : 1);
+  ctx.fillRect(ex1, y+5, 4, 4);
+  ctx.fillRect(ex2, y+5, 4, 4);
+
+  ctx.fillStyle = '#0a0e14';
+  const px = facing > 0 ? 2 : 0;
+  ctx.fillRect(ex1+px, y+6, 2, 2);
+  ctx.fillRect(ex2+px, y+6, 2, 2);
+
+  ctx.fillStyle = '#0a0e14';
+  ctx.fillRect(x+w/2-2, y+h-5, 4, 1.5);
+}
+
+function render(){
+  ctx.save();
+  if (shakeTimer > 0){
+    const s = Math.min(shakeTimer, 0.3) * 30;
+    ctx.translate((Math.random()-0.5)*s, (Math.random()-0.5)*s);
+  }
+
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0a0e14');
+  bg.addColorStop(1, '#06090d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(-40, -40, W+80, H+80);
+
+  ctx.strokeStyle = 'rgba(90,140,200,.04)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let c = 0; c <= COLS; c++){
+    ctx.moveTo(c*TILE+0.5, 0); ctx.lineTo(c*TILE+0.5, H);
+  }
+  for (let r = 0; r <= ROWS; r++){
+    ctx.moveTo(0, r*TILE+0.5); ctx.lineTo(W, r*TILE+0.5);
+  }
+  ctx.stroke();
+
+  for (let r = 0; r < ROWS; r++){
+    for (let c = 0; c < COLS; c++){
+      const t = tiles[r*COLS + c];
+      if (t === T_SOLID) drawTile(c*TILE, r*TILE);
+      else if (t === T_SPIKE) drawSpike(c*TILE, r*TILE);
+    }
+  }
+
+  for (const e of entities){
+    if (e.type === 'warning'){
+      const a = 1 - (e.timer / e.total);
+      const alpha = 0.15 + 0.35 * Math.abs(Math.sin(a * Math.PI * 3));
+      ctx.fillStyle = 'rgba(255,107,111,' + alpha + ')';
+      ctx.fillRect(e.x, e.y, e.w, e.h);
+    }
+  }
+
+  drawGoal();
+  if (state !== 'dead') drawPlayer();
+  ctx.restore();
+
+  // রিভার্স কন্ট্রোল ইন্ডিকেটর
+  if (reverseTimer > 0){
+    ctx.fillStyle = 'rgba(255,180,60,' + (0.15 + 0.1*Math.sin(performance.now()/80)) + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,220,140,.9)';
+    ctx.font = 'bold 14px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⇄ কন্ট্রোল উল্টে গেছে!', W/2, 24);
+  }
+
+  // ডেথ ফ্ল্যাশ
+  if (state === 'dead'){
+    ctx.fillStyle = 'rgba(229,72,77,.28)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.font = 'bold 22px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('মরে গেছেন!', W/2, H/2);
+  }
+
+  // লেভেল ক্লিয়ার
+  if (state === 'win'){
+    ctx.fillStyle = 'rgba(46,204,113,.2)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.font = 'bold 22px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('লেভেল ক্লিয়ার!', W/2, H/2);
+  }
+
+  // লেভেল ইন্ট্রো
+  if (levelIntroTimer > 0 && state === 'play'){
+    const a = Math.min(1, levelIntroTimer / 0.3);
+    ctx.fillStyle = 'rgba(10,14,20,' + (0.7*a) + ')';
+    ctx.fillRect(0, H/2-40, W, 80);
+    ctx.fillStyle = 'rgba(76,201,240,' + a + ')';
+    ctx.font = 'bold 28px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('লেভেল ' + toBn(level), W/2, H/2+10);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
+   গেম লুপ
+   ═══════════════════════════════════════════════════════ */
+let lastTime = performance.now();
+function loop(now){
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (dt > 0.05) dt = 0.05;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+/* ═══════════════════════════════════════════════════════
+   ক্যানভাস ফিট
+   ═══════════════════════════════════════════════════════ */
+function fitCanvas(){
+  const rect = stage.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const scale = Math.min(rect.width / W, rect.height / H);
+  canvas.style.width  = Math.floor(W * scale) + 'px';
+  canvas.style.height = Math.floor(H * scale) + 'px';
+}
+window.addEventListener('resize', fitCanvas);
+window.addEventListener('orientationchange', () => setTimeout(fitCanvas, 200));
+
+/* ═══════════════════════════════════════════════════════
+   ব্যানার অটো রিফ্রেশ (banner.png বদলালেই আপডেট)
+   ═══════════════════════════════════════════════════════ */
+function refreshBanner(){
+  const url = 'banner.png?t=' + Date.now();
+  const temp = new Image();
+  temp.onload = () => {
+    banner.src = url;
+    banner.style.display = 'block';
+    bannerFb.style.display = 'none';
+  };
+  temp.onerror = () => {
+    banner.style.display = 'none';
+    bannerFb.style.display = 'block';
+  };
+  temp.src = url;
+}
+
+/* ═══════════════════════════════════════════════════════
+   স্টার্ট
+   ═══════════════════════════════════════════════════════ */
+loadProgress();
+generateLevel(level);
+
+refreshBanner();
+setInterval(refreshBanner, 60 * 1000); // প্রতি ১ মিনিটে চেক
+
+requestAnimationFrame(() => {
+  fitCanvas();
+  requestAnimationFrame(loop);
+});
+
+window.addEventListener('blur', () => {
+  input.left = false; input.right = false; input.jump = false;
+});
+
+})();
+</script>
+</body>
+</html>
