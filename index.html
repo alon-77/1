@@ -29,6 +29,7 @@
   #hud .grp{display:flex;gap:9px;align-items:center;}
   #hud b{color:#4cc9f0;}
   #hud .dth b{color:#ff5c61;}
+  #hud .zone b{color:#ffb84d;}
   .hud-btn{
     width:32px;height:32px;border-radius:8px;
     background:rgba(20,30,45,.85);
@@ -118,6 +119,7 @@
   <div id="hud">
     <div class="grp">
       <span>লেভেল <b id="hud-level">১</b>/১০০</span>
+      <span class="zone">সেকশন <b id="hud-zone">১/৩</b></span>
       <span class="dth">মৃত্যু <b id="hud-deaths">০</b></span>
       <span>সময় <b id="hud-time">০:০০</b></span>
     </div>
@@ -162,10 +164,10 @@
    কনফিগ
    ═══════════════════════════════════════════════════════ */
 const TILE  = 24;
-const COLS  = 24;
+const COLS  = 32;           // ⬅️ চওড়া ম্যাপ: ৩টি সেকশন সাজানোর জায়গা
 const ROWS  = 14;
-const W     = COLS * TILE;   // 576
-const H     = ROWS * TILE;   // 336
+const W     = COLS * TILE;  // 768
+const H     = ROWS * TILE;  // 336
 
 const GRAVITY    = 1580;
 const MOVE_SPEED = 188;
@@ -184,7 +186,6 @@ const PLAYER_H = 17;
 const GOAL_W   = 19;
 const GOAL_H   = 27;
 
-/* স্বাভাবিক ফিক্সড গতি */
 const SWEEPER_SPEED = 85;
 const STOMPER_SPEED = 1.0;
 
@@ -195,6 +196,7 @@ const canvas    = document.getElementById('cv');
 const ctx       = canvas.getContext('2d');
 const stage     = document.getElementById('stage');
 const hudLevel  = document.getElementById('hud-level');
+const hudZone   = document.getElementById('hud-zone');
 const hudDeaths = document.getElementById('hud-deaths');
 const hudTime   = document.getElementById('hud-time');
 const overlay   = document.getElementById('overlay');
@@ -220,8 +222,8 @@ let baseTiles = null;
 let crumbleState = null;
 let crumbleTimer = null;
 
-let trolls = [];
-let pendingActions = [];
+let zones = [];            // ⭐ সেকশনভিত্তিক ফাঁদ
+let currentZone = 0;
 let hazards = [];
 let warnings = [];
 let particles = [];
@@ -229,7 +231,7 @@ let particles = [];
 let player = null;
 let goal = null;
 
-let goalMovedThisLevel = false;   // ⭐ গোল মাত্র ১ বার সরবে
+let goalMovedThisLevel = false;
 
 let shakeTimer = 0;
 let introTimer = 0;
@@ -303,6 +305,7 @@ const SFX = {
     setTimeout(() => playTone(390, 0.09, 'sine', 0.075, -200), 55);
   },
   stomp: () => playTone(90, 0.14, 'square', 0.10, -30),
+  zone: () => playTone(660, 0.07, 'sine', 0.06, 180),
 };
 
 soundBtn.addEventListener('click', () => {
@@ -362,10 +365,10 @@ function fillRectTiles(c0, r0, c1, r1, t){
 }
 
 /* ═══════════════════════════════════════════════════════
-   ⭐ গোল সরানোর একমাত্র ফাংশন (পুরো লেভেলে মাত্র ১ বার কাজ করবে)
+   গোল একবার সরানো
    ═══════════════════════════════════════════════════════ */
 function moveGoalOnce(minDistFromPlayer){
-  if (goalMovedThisLevel) return false;   // ⛔ একবারের বেশি সরবে না
+  if (goalMovedThisLevel) return false;
 
   const cands = [];
   const pc  = (player.x + player.w/2) / TILE;
@@ -378,9 +381,8 @@ function moveGoalOnce(minDistFromPlayer){
       if (getTile(c, r) !== T_SOLID) continue;
       if (getTile(c, r - 1) !== T_EMPTY) continue;
       if (getTile(c, r - 2) !== T_EMPTY) continue;
-      const dx = c - pc, dy = r - pcy;
-      if (Math.hypot(dx, dy) < (minDistFromPlayer || 4)) continue;
-      if (Math.hypot(c - gx, r - gy) < 3) continue; // পুরনো জায়গার খুব কাছে নয়
+      if (Math.hypot(c - pc, r - pcy) < (minDistFromPlayer || 4)) continue;
+      if (Math.hypot(c - gx, r - gy) < 3) continue;
       cands.push({ c, r });
     }
   }
@@ -395,176 +397,106 @@ function moveGoalOnce(minDistFromPlayer){
 }
 
 /* ═══════════════════════════════════════════════════════
-   ৮ ধরনের রোডম্যাপ / ফ্লোর ডিজাইন
+   ⭐ ৩-সেকশন লেভেল বিল্ডার
+   ম্যাপ ৩ ভাগে: সেকশন ০ / ১ / ২ — মাঝখানে নিরাপদ প্ল্যাটফর্ম
    ═══════════════════════════════════════════════════════ */
 function buildRoadmap(lv, rng){
   tiles = new Uint8Array(COLS * ROWS);
   hazards = [];
-  trolls = [];
+  zones = [];
   goalMovedThisLevel = false;
 
   const theme = (lv - 1) % 8;
-  let startC = 1, startR = 11;
-  let goalC  = COLS - 3, goalR = 11;
+  const Z1 = 0, Z2 = 11, Z3 = 22;   // সেকশন শুরু কলাম
 
-  /* 0: ধাপে ধাপে উঁচু গান্টলেট */
+  /* -------- বেস ফ্লোর: সবসময় নিরাপদ হাঁটার জায়গা -------- */
+  fillRectTiles(0, ROWS-2, COLS-1, ROWS-1, T_SOLID);
+
+  /* -------- থিম অনুযায়ী ৩টি সেকশনের কাঠামো -------- */
+  let startC = 1, startR = ROWS-3;
+  let goalC  = COLS-3, goalR = ROWS-3;
+
+  // ---- থিম 0: সিঁড়ি ও গর্ত ----
   if (theme === 0){
-    fillRectTiles(0, 12, 23, 13, T_SPIKE);
-    fillRectTiles(0, 11, 4, 11, T_SOLID);
-    fillRectTiles(6, 9, 10, 9, T_SOLID);
-    setTile(8, 9, T_CRUMBLE); setTile(9, 9, T_CRUMBLE);
-    fillRectTiles(12, 7, 16, 7, T_SOLID);
-    setTile(14, 7, T_CRUMBLE);
-    fillRectTiles(18, 6, 23, 6, T_SOLID);
-    fillRectTiles(5, 10, 5, 11, T_SOLID);
-    fillRectTiles(11, 8, 11, 11, T_SOLID);
-    fillRectTiles(17, 7, 17, 11, T_SOLID);
-    startC = 1; startR = 10;
-    goalC  = 21; goalR = 5;
+    // Z1: গর্ত + স্পাইক
+    fillRectTiles(3, ROWS-2, 4, ROWS-1, T_EMPTY);
+    fillRectTiles(3, ROWS-1, 4, ROWS-1, T_SPIKE);
+    // Z2: উঁচু প্ল্যাটফর্ম
+    fillRectTiles(13, ROWS-5, 16, ROWS-5, T_SOLID);
+    setTile(14, ROWS-5, T_CRUMBLE);
+    fillRectTiles(18, ROWS-7, 20, ROWS-7, T_SOLID);
+    // Z3: ফাঁদ
+    fillRectTiles(25, ROWS-2, 26, ROWS-1, T_EMPTY);
+    fillRectTiles(25, ROWS-1, 26, ROWS-1, T_SPIKE);
+    goalC = COLS-3; goalR = ROWS-3;
   }
-  /* 1: ভাঙা দ্বীপ */
+  // ---- থিম 1: ধাপ ----
   else if (theme === 1){
-    fillRectTiles(0, 11, 4, 11, T_SOLID);
-    fillRectTiles(6, 11, 8, 11, T_SOLID);
-    setTile(7, 11, T_CRUMBLE);
-    fillRectTiles(10, 10, 12, 10, T_SOLID);
-    setTile(11, 10, T_CRUMBLE);
-    fillRectTiles(14, 11, 16, 11, T_SOLID);
-    fillRectTiles(18, 10, 23, 10, T_SOLID);
-    setTile(20, 10, T_CRUMBLE);
-    fillRectTiles(0, 12, 23, 12, T_SPIKE);
-    fillRectTiles(4, 9, 5, 9, T_SOLID);
-    fillRectTiles(13, 8, 13, 8, T_SOLID);
-    fillRectTiles(17, 8, 17, 8, T_SOLID);
-    startC = 1; startR = 10;
-    goalC  = 22; goalR = 9;
+    fillRectTiles(4, ROWS-3, 6, ROWS-3, T_SOLID);
+    fillRectTiles(8, ROWS-5, 10, ROWS-5, T_SOLID);
+    fillRectTiles(13, ROWS-4, 15, ROWS-4, T_SOLID);
+    setTile(14, ROWS-4, T_CRUMBLE);
+    fillRectTiles(17, ROWS-6, 19, ROWS-6, T_SOLID);
+    fillRectTiles(24, ROWS-3, 26, ROWS-3, T_SOLID);
+    setTile(25, ROWS-3, T_CRUMBLE);
+    goalC = COLS-3; goalR = ROWS-6;
   }
-  /* 2: দুই তলা গোলকধাঁধা */
+  // ---- থিম 2: দুই তলা ----
   else if (theme === 2){
-    fillRectTiles(0, 11, 23, 11, T_SOLID);
-    fillRectTiles(0, 12, 23, 12, T_SPIKE);
-    fillRectTiles(8, 7, 23, 7, T_SOLID);
-    fillRectTiles(11, 8, 15, 8, T_SOLID);
-    setTile(13, 8, T_CRUMBLE);
-    fillRectTiles(6, 8, 6, 10, T_SOLID);
-    fillRectTiles(16, 8, 16, 10, T_SOLID);
-    fillRectTiles(10, 9, 10, 10, T_SOLID);
-    setTile(8, 10, T_SPIKE);
-    setTile(13, 10, T_SPIKE);
-    fillRectTiles(18, 6, 23, 6, T_SOLID);
-    startC = 1; startR = 10;
-    goalC  = 21; goalR = 5;
+    fillRectTiles(4, ROWS-4, 7, ROWS-4, T_SOLID);
+    fillRectTiles(13, ROWS-2, 14, ROWS-1, T_EMPTY);
+    fillRectTiles(13, ROWS-1, 14, ROWS-1, T_SPIKE);
+    fillRectTiles(17, ROWS-5, 20, ROWS-5, T_SOLID);
+    setTile(18, ROWS-5, T_CRUMBLE);
+    fillRectTiles(24, ROWS-4, 27, ROWS-4, T_SOLID);
+    goalC = COLS-3; goalR = ROWS-5;
   }
-  /* 3: সরু ব্রিজ ও অতল গহ্বর */
+  // ---- থিম 3: ব্রিজ ----
   else if (theme === 3){
-    fillRectTiles(0, 11, 3, 11, T_SOLID);
-    fillRectTiles(0, 12, 23, 13, T_SPIKE);
-    fillRectTiles(5, 10, 7, 10, T_SOLID);
-    setTile(6, 10, T_CRUMBLE);
-    fillRectTiles(9, 8, 11, 8, T_SOLID);
-    setTile(10, 8, T_CRUMBLE);
-    fillRectTiles(13, 10, 15, 10, T_SOLID);
-    setTile(14, 10, T_CRUMBLE);
-    fillRectTiles(17, 9, 19, 9, T_SOLID);
-    fillRectTiles(21, 10, 23, 10, T_SOLID);
-    startC = 1; startR = 10;
-    goalC  = 22; goalR = 9;
+    fillRectTiles(4, ROWS-2, 5, ROWS-1, T_EMPTY);
+    fillRectTiles(4, ROWS-1, 5, ROWS-1, T_SPIKE);
+    fillRectTiles(13, ROWS-4, 15, ROWS-4, T_SOLID);
+    setTile(14, ROWS-4, T_CRUMBLE);
+    fillRectTiles(18, ROWS-6, 20, ROWS-6, T_SOLID);
+    fillRectTiles(24, ROWS-2, 25, ROWS-1, T_EMPTY);
+    fillRectTiles(24, ROWS-1, 25, ROWS-1, T_SPIKE);
+    goalC = COLS-3; goalR = ROWS-6;
   }
-  /* 4: করাত ও লেজার করিডোর */
+  // ---- থিম 4: করিডোর ----
   else if (theme === 4){
-    fillRectTiles(0, 11, 23, 11, T_SOLID);
-    fillRectTiles(0, 12, 23, 13, T_SOLID);
-    fillRectTiles(0, 2, 23, 2, T_SOLID);
-    fillRectTiles(7, 9, 7, 10, T_SOLID);
-    fillRectTiles(15, 9, 15, 10, T_SOLID);
-
-    hazards.push({
-      type: 'sweeper', x: 7*TILE, y: 10*TILE + TILE/2,
-      minX: 5*TILE, maxX: 12*TILE, speed: SWEEPER_SPEED,
-      dir: 1, r: 10
-    });
-    hazards.push({
-      type: 'sweeper', x: 17*TILE, y: 10*TILE + TILE/2,
-      minX: 13*TILE, maxX: 20*TILE, speed: SWEEPER_SPEED,
-      dir: -1, r: 10
-    });
-
-    setTile(10, 11, T_CRUMBLE);
-    setTile(11, 11, T_CRUMBLE);
-    setTile(18, 11, T_CRUMBLE);
-    startC = 1; startR = 10;
-    goalC  = 22; goalR = 10;
+    fillRectTiles(4, ROWS-3, 6, ROWS-3, T_SOLID);
+    fillRectTiles(13, ROWS-3, 16, ROWS-3, T_SOLID);
+    setTile(14, ROWS-3, T_CRUMBLE);
+    fillRectTiles(19, ROWS-5, 21, ROWS-5, T_SOLID);
+    fillRectTiles(25, ROWS-3, 27, ROWS-3, T_SOLID);
+    goalC = COLS-3; goalR = ROWS-5;
   }
-  /* 5: ধসে পড়া সিঁড়ি + স্টম্পার */
+  // ---- থিম 5: ধস সিঁড়ি ----
   else if (theme === 5){
-    fillRectTiles(0, 12, 23, 13, T_SPIKE);
-    fillRectTiles(0, 11, 3, 11, T_SOLID);
-    fillRectTiles(4, 10, 6, 10, T_CRUMBLE);
-    fillRectTiles(7, 9, 9, 9, T_SOLID);
-    fillRectTiles(10, 8, 12, 8, T_CRUMBLE);
-    fillRectTiles(13, 9, 15, 9, T_SOLID);
-    fillRectTiles(16, 10, 18, 10, T_CRUMBLE);
-    fillRectTiles(19, 9, 23, 9, T_SOLID);
-
-    fillRectTiles(7, 5, 9, 5, T_SOLID);
-    fillRectTiles(13, 5, 15, 5, T_SOLID);
-
-    hazards.push({
-      type: 'stomper', col: 8, topRow: 5,
-      y: 6*TILE, minY: 6*TILE, maxY: 8*TILE,
-      phase: 0, speed: STOMPER_SPEED
-    });
-    hazards.push({
-      type: 'stomper', col: 14, topRow: 5,
-      y: 6*TILE, minY: 6*TILE, maxY: 8*TILE,
-      phase: 1.4, speed: STOMPER_SPEED
-    });
-
-    startC = 1; startR = 10;
-    goalC  = 21; goalR = 8;
+    fillRectTiles(4, ROWS-4, 6, ROWS-4, T_CRUMBLE);
+    fillRectTiles(9, ROWS-5, 10, ROWS-5, T_SOLID);
+    fillRectTiles(13, ROWS-3, 15, ROWS-3, T_CRUMBLE);
+    fillRectTiles(18, ROWS-5, 20, ROWS-5, T_SOLID);
+    fillRectTiles(24, ROWS-4, 26, ROWS-4, T_CRUMBLE);
+    goalC = COLS-3; goalR = ROWS-5;
   }
-  /* 6: স্পাইক উপত্যকা */
+  // ---- থিম 6: ভাসমান প্ল্যাটফর্ম ----
   else if (theme === 6){
-    fillRectTiles(0, 12, 23, 13, T_SPIKE);
-    fillRectTiles(0, 11, 2, 11, T_SOLID);
-    fillRectTiles(4, 10, 6, 10, T_SOLID);
-    setTile(5, 10, T_CRUMBLE);
-    fillRectTiles(8, 9, 10, 9, T_SOLID);
-    fillRectTiles(12, 10, 14, 10, T_SOLID);
-    setTile(13, 10, T_CRUMBLE);
-    fillRectTiles(16, 8, 18, 8, T_SOLID);
-    fillRectTiles(20, 9, 23, 9, T_SOLID);
-    setTile(9, 7, T_SPIKE);
-    setTile(17, 6, T_SPIKE);
-    setTile(21, 7, T_SPIKE);
-    startC = 1; startR = 10;
-    goalC  = 22; goalR = 8;
+    fillRectTiles(4, ROWS-3, 5, ROWS-3, T_SOLID);
+    fillRectTiles(8, ROWS-5, 9, ROWS-5, T_SOLID);
+    fillRectTiles(13, ROWS-4, 15, ROWS-4, T_SOLID);
+    setTile(14, ROWS-4, T_CRUMBLE);
+    fillRectTiles(18, ROWS-6, 20, ROWS-6, T_SOLID);
+    fillRectTiles(24, ROWS-3, 26, ROWS-3, T_SOLID);
+    goalC = COLS-3; goalR = ROWS-6;
   }
-  /* 7: চূড়ান্ত মিক্স */
+  // ---- থিম 7: মিক্স ----
   else {
-    fillRectTiles(0, 12, 23, 13, T_SPIKE);
-    fillRectTiles(0, 11, 4, 11, T_SOLID);
-    fillRectTiles(5, 10, 7, 10, T_CRUMBLE);
-    fillRectTiles(9, 9, 11, 9, T_SOLID);
-    fillRectTiles(12, 8, 14, 8, T_CRUMBLE);
-    fillRectTiles(15, 9, 17, 9, T_SOLID);
-    fillRectTiles(19, 8, 23, 8, T_SOLID);
-    setTile(10, 8, T_SPIKE);
-    setTile(16, 8, T_SPIKE);
-
-    hazards.push({
-      type: 'sweeper', x: 9*TILE, y: 8*TILE + TILE/2,
-      minX: 8*TILE, maxX: 14*TILE, speed: SWEEPER_SPEED,
-      dir: 1, r: 9
-    });
-    hazards.push({
-      type: 'stomper', col: 16, topRow: 4,
-      y: 5*TILE, minY: 5*TILE, maxY: 7.5*TILE,
-      phase: 0.6, speed: STOMPER_SPEED
-    });
-
-    startC = 1; startR = 10;
-    goalC  = 21; goalR = 7;
+    fillRectTiles(4, ROWS-4, 6, ROWS-4, T_SOLID);
+    fillRectTiles(13, ROWS-5, 15, ROWS-5, T_CRUMBLE);
+    fillRectTiles(18, ROWS-4, 20, ROWS-4, T_SOLID);
+    fillRectTiles(24, ROWS-6, 26, ROWS-6, T_SOLID);
+    goalC = COLS-3; goalR = ROWS-6;
   }
 
   player = {
@@ -585,125 +517,176 @@ function buildRoadmap(lv, rng){
   };
 
   /* =========================================================
-     ট্রল ও চেইন ট্র্যাপ
-     (গোল সরানো শুধু moveGoalOnce দিয়ে — মাত্র ১ বার)
+     ⭐ সেকশনভিত্তিক ফাঁদ (প্রতি সেকশনে ২-৩টি, কখনো একসাথে নয়)
      ========================================================= */
-  const hardBase = 4 + Math.floor(lv / 12);
-  const numTraps = Math.min(hardBase, 9);
+  const zStart = [Z1, Z2, Z3];
+  const zEnd   = [Z2 - 2, Z3 - 2, COLS - 1];
 
-  // ১) মেঝে ধসে পড়া + স্পাইক চেইন
-  const dropC = Math.max(4, Math.floor(COLS * 0.35) + Math.floor(rng() * 4));
-  trolls.push({
-    type: 'floorDropSpike',
-    trigger: { x: (dropC - 2)*TILE, y: 4*TILE, w: 4*TILE, h: 8*TILE },
-    fired: false,
-    action: () => {
-      const rDrop = 11;
-      for (let c = dropC; c < dropC + 2 && c < COLS - 1; c++){
-        setTile(c, rDrop, T_EMPTY);
-        setTile(c, rDrop + 1, T_SPIKE);
-      }
-      shakeTimer = 0.25;
-      SFX.trap();
-      warnings.push({ x: (dropC+2)*TILE, y: 10*TILE, w: TILE, h: TILE, timer: 0.14, total: 0.14 });
-      pendingActions.push({
-        timer: 0.14,
-        fn: () => {
-          if (dropC + 2 < COLS - 1) setTile(dropC + 2, 11, T_SPIKE);
-          SFX.spike();
+  for (let zi = 0; zi < 3; zi++){
+    const cs = zStart[zi], ce = zEnd[zi];
+    const zone = {
+      index: zi,
+      xMin: cs * TILE,
+      xMax: ce * TILE,
+      active: zi === 0,             // ⭐ প্রথমে শুধু সেকশন ০ সক্রিয়
+      cleared: false,
+      traps: [],
+      hazards: [],
+    };
+
+    /* ---- সেকশন অনুযায়ী ট্র্যাপের সংখ্যা ---- */
+    const trapCount = zi === 0 ? 2 : (zi === 1 ? 2 : 2);
+
+    /* ---- ১) মেঝে ধস + স্পাইক (সেকশনের নির্দিষ্ট জায়গায়) ---- */
+    if (zi === 0){
+      const dc = cs + 2;
+      zone.traps.push({
+        type: 'floorDrop',
+        trigger: { x: (dc-1)*TILE, y: 3*TILE, w: 3*TILE, h: 9*TILE },
+        fired: false,
+        action: () => {
+          setTile(dc, ROWS-2, T_EMPTY);
+          setTile(dc, ROWS-1, T_SPIKE);
+          setTile(dc+1, ROWS-2, T_EMPTY);
+          setTile(dc+1, ROWS-1, T_SPIKE);
+          SFX.trap();
+          shakeTimer = 0.22;
         }
       });
     }
-  });
 
-  // ২) ওয়েভ স্পাইক
-  const waveStart = Math.max(3, Math.floor(COLS * 0.25));
-  trolls.push({
-    type: 'spikeWave',
-    trigger: { x: waveStart*TILE, y: 3*TILE, w: 3*TILE, h: 9*TILE },
-    fired: false,
-    action: () => {
-      SFX.trap();
-      for (let i = 0; i < 5; i++){
-        const c = waveStart + 2 + i;
-        if (c >= COLS - 1) break;
-        pendingActions.push({
-          timer: 0.10 + i * 0.08,
-          fn: () => {
-            const pr = Math.floor((player.y + player.h) / TILE);
-            if (pr >= 0 && pr < ROWS - 1 && getTile(c, pr) === T_SOLID){
-              setTile(c, pr, T_SPIKE);
+    /* ---- ২) স্পাইক পপ (মাঝের সেকশন) ---- */
+    if (zi === 1){
+      const sc = cs + 2;
+      zone.traps.push({
+        type: 'spikePop',
+        trigger: { x: (sc-1)*TILE, y: 3*TILE, w: 3*TILE, h: 9*TILE },
+        fired: false,
+        action: () => {
+          SFX.trap();
+          warnings.push({ x: sc*TILE, y: ROWS-3*TILE, w: TILE, h: TILE, timer: 0.16, total: 0.16 });
+          pendingActions.push({
+            timer: 0.16,
+            fn: () => {
+              if (getTile(sc, ROWS-2) === T_SOLID) setTile(sc, ROWS-2, T_SPIKE);
               SFX.spike();
             }
-          }
-        });
-      }
-    }
-  });
+          });
+        }
+      });
 
-  // ৩) ⭐ গোল পালানো — মাত্র ১ বার
-  trolls.push({
-    type: 'goalDodgeOnce',
-    trigger: { x: (goalC - 4)*TILE, y: 2*TILE, w: 5*TILE, h: 9*TILE },
-    fired: false,
-    action: () => {
-      if (moveGoalOnce(4)){
-        SFX.fake();
-        shakeTimer = 0.18;
-      }
+      // করাত (sweeper) — ফিক্সড ধীর গতি
+      zone.hazards.push({
+        type: 'sweeper', x: (cs+3)*TILE, y: (ROWS-3)*TILE + TILE/2,
+        minX: (cs+1)*TILE, maxX: (ce-1)*TILE, speed: SWEEPER_SPEED,
+        dir: 1, r: 9
+      });
     }
-  });
 
-  // ৪) ছাদ থেকে স্পাইক পড়া
-  const extraTraps = numTraps - 3;
-  for (let i = 0; i < extraTraps; i++){
-    const col = 5 + Math.floor(rng() * (COLS - 10));
-    const trigC = Math.max(2, col - 2);
-    trolls.push({
-      type: 'ceilingSpike',
-      trigger: { x: trigC*TILE, y: 2*TILE, w: 3*TILE, h: 9*TILE },
-      fired: false,
-      action: () => {
-        SFX.trap();
-        warnings.push({ x: col*TILE+4, y: 3*TILE, w: TILE-8, h: 5*TILE, timer: 0.18, total: 0.18 });
-        pendingActions.push({
-          timer: 0.18,
-          fn: () => {
-            hazards.push({
-              type: 'fallingSpike',
-              x: col*TILE + 4, y: 3*TILE,
-              w: TILE - 8, h: TILE - 6,
-              vy: 420, dead: false
+    /* ---- ৩) ছাদ থেকে স্পাইক ---- */
+    if (zi === 2){
+      const cc = cs + 2;
+      zone.traps.push({
+        type: 'ceilingSpike',
+        trigger: { x: (cc-1)*TILE, y: 3*TILE, w: 3*TILE, h: 9*TILE },
+        fired: false,
+        action: () => {
+          SFX.trap();
+          warnings.push({ x: cc*TILE+4, y: 3*TILE, w: TILE-8, h: 4*TILE, timer: 0.18, total: 0.18 });
+          pendingActions.push({
+            timer: 0.18,
+            fn: () => {
+              zone.hazards.push({
+                type: 'fallingSpike',
+                x: cc*TILE + 4, y: 3*TILE,
+                w: TILE - 8, h: TILE - 6,
+                vy: 420, dead: false
+              });
+              SFX.stomp();
+            }
+          });
+        }
+      });
+
+      // স্টম্পার — ফিক্সড ধীর গতি
+      zone.hazards.push({
+        type: 'stomper', col: cs + 4, topRow: 4,
+        y: 5*TILE, minY: 5*TILE, maxY: (ROWS-4)*TILE,
+        phase: 0, speed: STOMPER_SPEED
+      });
+    }
+
+    /* ---- ৪) ওয়েভ স্পাইক (শেষ সেকশন) ---- */
+    if (zi === 2){
+      const wc = cs + 1;
+      zone.traps.push({
+        type: 'wave',
+        trigger: { x: wc*TILE, y: 3*TILE, w: 3*TILE, h: 9*TILE },
+        fired: false,
+        action: () => {
+          SFX.trap();
+          for (let i = 0; i < 4; i++){
+            const c = wc + 2 + i;
+            if (c >= COLS - 2) break;
+            pendingActions.push({
+              timer: 0.10 + i * 0.09,
+              fn: () => {
+                if (getTile(c, ROWS-3) === T_SOLID){
+                  setTile(c, ROWS-3, T_SPIKE);
+                  SFX.spike();
+                }
+              }
             });
-            SFX.stomp();
           }
-        });
-      }
-    });
+        }
+      });
+    }
+
+    /* ---- ৫) গোল পালানো (শুধু শেষ সেকশনে, মাত্র ১ বার) ---- */
+    if (zi === 2){
+      zone.traps.push({
+        type: 'goalDodgeOnce',
+        trigger: { x: (ce - 4)*TILE, y: 2*TILE, w: 4*TILE, h: 9*TILE },
+        fired: false,
+        action: () => {
+          if (moveGoalOnce(4)){
+            SFX.fake();
+            shakeTimer = 0.18;
+          }
+        }
+      });
+    }
+
+    /* ---- ৬) টেলিপোর্ট (লেভেল ১০+) ---- */
+    if (lv >= 10 && zi === 1){
+      zone.traps.push({
+        type: 'teleport',
+        trigger: { x: (cs + 4)*TILE, y: 3*TILE, w: 2*TILE, h: 9*TILE },
+        fired: false,
+        action: () => {
+          player.x = player.startX;
+          player.y = player.startY;
+          player.vx = 0; player.vy = 0;
+          SFX.teleport();
+          shakeTimer = 0.22;
+        }
+      });
+    }
+
+    zones.push(zone);
   }
 
-  // ৫) টেলিপোর্ট (লেভেল ১০+)
-  if (lv >= 10){
-    trolls.push({
-      type: 'teleport',
-      trigger: { x: (COLS-6)*TILE, y: 3*TILE, w: 4*TILE, h: 8*TILE },
-      fired: false,
-      action: () => {
-        player.x = player.startX;
-        player.y = player.startY;
-        player.vx = 0; player.vy = 0;
-        SFX.teleport();
-        shakeTimer = 0.22;
-      }
-    });
-  }
-
-  // ⚠️ fakeGoal ট্র্যাপ সম্পূর্ণ বাদ — গোল আর বারবার সরবে না
-
-  for (const h of hazards){
-    h.ox = h.x; h.oy = h.y;
-    h.initialDir = h.dir;
-    h.basePhase = h.phase;
+  /* ---- hazards المرجع (সেকশন অনুযায়ী গ্রুপ) ---- */
+  for (const z of zones){
+    for (const h of z.hazards){
+      h.ox = h.x; h.oy = h.y;
+      h.initialDir = h.dir;
+      h.basePhase = h.phase;
+      hazards.push(h);
+    }
+    for (const t of z.traps){
+      if (t.trigger) t.trigger.zone = z.index;
+    }
   }
 
   baseTiles = new Uint8Array(tiles);
@@ -718,8 +701,10 @@ function buildRoadmap(lv, rng){
   warnings = [];
   particles = [];
   pendingTimer = null;
+  currentZone = 0;
 
   hudLevel.textContent  = toBn(lv);
+  hudZone.textContent   = '১/৩';
   hudDeaths.textContent = toBn(deaths);
   hudTime.textContent   = '০:০০';
 
@@ -890,13 +875,19 @@ function softReset(){
   pendingActions = [];
   warnings = [];
   particles = [];
-  hazards = hazards.filter(h => h.type === 'sweeper' || h.type === 'stomper');
 
-  for (const h of hazards){
-    h.x = h.ox; h.y = h.oy;
-    if (h.type === 'sweeper') h.dir = h.initialDir || 1;
-    if (h.type === 'stomper') h.phase = h.basePhase || 0;
+  for (const z of zones){
+    z.active = z.index === 0;
+    z.cleared = false;
+    for (const h of z.hazards){
+      h.x = h.ox; h.y = h.oy;
+      if (h.type === 'sweeper') h.dir = h.initialDir || 1;
+      if (h.type === 'stomper') h.phase = h.basePhase || 0;
+    }
+    for (const t of z.traps) t.fired = false;
   }
+  hazards = [];
+  for (const z of zones) for (const h of z.hazards) hazards.push(h);
 
   player.x = player.startX;
   player.y = player.startY;
@@ -906,17 +897,16 @@ function softReset(){
 
   goal.x = goal.startX;
   goal.y = goal.startY;
-
-  // ⭐ গোল আবার ১ বার সরার সুযোগ পাবে
   goalMovedThisLevel = false;
 
-  for (const t of trolls) t.fired = false;
+  currentZone = 0;
 
   shakeTimer = 0;
   introTimer = 0;
   state = 'play';
   levelTime = 0;
   hudTime.textContent = '০:০০';
+  hudZone.textContent = '১/৩';
 
   snapCamera();
 }
@@ -971,6 +961,25 @@ function snapCamera(){
 }
 
 /* ═══════════════════════════════════════════════════════
+   ⭐ সেকশন অ্যাক্টিভেশন লজিক
+   ═══════════════════════════════════════════════════════ */
+function updateZones(){
+  if (!zones.length) return;
+
+  for (let i = 0; i < zones.length; i++){
+    const z = zones[i];
+    const px = player.x + player.w / 2;
+
+    if (!z.active && px >= z.xMin - TILE * 2 && px < z.xMax + TILE){
+      z.active = true;
+      if (i > currentZone) currentZone = i;
+      hudZone.textContent = toBn(i + 1) + '/৩';
+      SFX.zone();
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════
    আপডেট
    ═══════════════════════════════════════════════════════ */
 function update(dt){
@@ -999,34 +1008,42 @@ function update(dt){
     }
   }
 
-  for (const h of hazards){
-    if (h.type === 'sweeper'){
-      h.x += h.dir * h.speed * dt;
-      if (h.x > h.maxX){ h.x = h.maxX; h.dir = -1; }
-      if (h.x < h.minX){ h.x = h.minX; h.dir = 1; }
-    }
-    else if (h.type === 'stomper'){
-      h.phase += h.speed * dt;
-      const s = (Math.sin(h.phase) + 1) * 0.5;
-      h.y = h.minY + (h.maxY - h.minY) * s;
-    }
-    else if (h.type === 'fallingSpike'){
-      if (!h.dead){
-        h.y += h.vy * dt;
-        h.vy += 900 * dt;
-        const c = Math.floor((h.x + h.w/2) / TILE);
-        const r = Math.floor((h.y + h.h) / TILE);
-        if (getTile(c, r) === T_SOLID || h.y > H){
-          h.dead = true;
-          if (h.y < H){
-            setTile(c, r, T_SPIKE);
-            SFX.spike();
+  // hazards (শুধু সক্রিয় সেকশনের)
+  for (const z of zones){
+    if (!z.active) continue;
+    for (const h of z.hazards){
+      if (h.type === 'sweeper'){
+        h.x += h.dir * h.speed * dt;
+        if (h.x > h.maxX){ h.x = h.maxX; h.dir = -1; }
+        if (h.x < h.minX){ h.x = h.minX; h.dir = 1; }
+      }
+      else if (h.type === 'stomper'){
+        h.phase += h.speed * dt;
+        const s = (Math.sin(h.phase) + 1) * 0.5;
+        h.y = h.minY + (h.maxY - h.minY) * s;
+      }
+      else if (h.type === 'fallingSpike'){
+        if (!h.dead){
+          h.y += h.vy * dt;
+          h.vy += 900 * dt;
+          const c = Math.floor((h.x + h.w/2) / TILE);
+          const r = Math.floor((h.y + h.h) / TILE);
+          if (getTile(c, r) === T_SOLID || h.y > H){
+            h.dead = true;
+            if (h.y < H){
+              setTile(c, r, T_SPIKE);
+              SFX.spike();
+            }
           }
         }
       }
     }
+    z.hazards = z.hazards.filter(h => h.type !== 'fallingSpike' || !h.dead);
   }
-  hazards = hazards.filter(h => h.type !== 'fallingSpike' || !h.dead);
+
+  // hazards refresh
+  hazards = [];
+  for (const z of zones) for (const h of z.hazards) hazards.push(h);
 
   if (player){
     const t = cameraTarget();
@@ -1077,6 +1094,10 @@ function update(dt){
 
   if (!wasOnGround && player.onGround) SFX.land();
 
+  // ⭐ সেকশন চেক
+  updateZones();
+
+  // ক্রাম্বল
   {
     const l = Math.floor(player.x / TILE);
     const r = Math.floor((player.x + player.w - 0.01) / TILE);
@@ -1106,6 +1127,7 @@ function update(dt){
 
   if (player.y > H + 30){ die(); return; }
 
+  // স্পাইক টাইল
   {
     const l = Math.floor(player.x / TILE);
     const r = Math.floor((player.x + player.w - 0.01) / TILE);
@@ -1121,31 +1143,39 @@ function update(dt){
     }
   }
 
-  for (const h of hazards){
-    if (h.type === 'sweeper'){
-      if (circleRect(h.x, h.y, h.r, player.x, player.y, player.w, player.h)){
-        die(); return;
+  // hazards কলিশন (শুধু সক্রিয় সেকশন)
+  for (const z of zones){
+    if (!z.active) continue;
+    for (const h of z.hazards){
+      if (h.type === 'sweeper'){
+        if (circleRect(h.x, h.y, h.r, player.x, player.y, player.w, player.h)){
+          die(); return;
+        }
+      }
+      else if (h.type === 'stomper'){
+        const box = { x: h.col*TILE + 2, y: h.y, w: TILE - 4, h: TILE };
+        if (rectOverlap(player, box)){ die(); return; }
+      }
+      else if (h.type === 'fallingSpike'){
+        const box = { x: h.x, y: h.y, w: h.w, h: h.h };
+        if (rectOverlap(player, box)){ die(); return; }
       }
     }
-    else if (h.type === 'stomper'){
-      const box = { x: h.col*TILE + 2, y: h.y, w: TILE - 4, h: TILE };
-      if (rectOverlap(player, box)){ die(); return; }
-    }
-    else if (h.type === 'fallingSpike'){
-      const box = { x: h.x, y: h.y, w: h.w, h: h.h };
-      if (rectOverlap(player, box)){ die(); return; }
+  }
+
+  // ট্রল ট্রিগার (শুধু সক্রিয় সেকশনের)
+  for (const z of zones){
+    if (!z.active) continue;
+    for (const tr of z.traps){
+      if (tr.fired) continue;
+      if (tr.trigger && rectOverlap(player, tr.trigger)){
+        tr.fired = true;
+        tr.action();
+      }
     }
   }
 
-  for (const tr of trolls){
-    if (tr.fired) continue;
-    if (tr.trigger && rectOverlap(player, tr.trigger)){
-      tr.fired = true;
-      tr.action();
-    }
-  }
-
-  // ✅ গোল স্পর্শ করলেই সরাসরি লেভেল ক্লিয়ার (আর পালাবে না)
+  // গোল স্পর্শ = জয়
   if (rectOverlap(player, goal)){
     win();
   }
@@ -1169,7 +1199,6 @@ function drawCrumble(cx, cy, idx){
   const shaking = crumbleState[idx] === 1;
   const ox = shaking ? (Math.random()-0.5)*3 : 0;
   const oy = shaking ? (Math.random()-0.5)*2 : 0;
-
   ctx.save();
   ctx.translate(ox, oy);
   ctx.fillStyle = shaking ? '#5c3a1e' : '#3d2a18';
@@ -1177,11 +1206,6 @@ function drawCrumble(cx, cy, idx){
   ctx.strokeStyle = shaking ? '#ffaa44' : '#8a6234';
   ctx.lineWidth = 1;
   ctx.strokeRect(x+2.5, y+2.5, TILE-5, TILE-5);
-  ctx.strokeStyle = 'rgba(255,190,100,.45)';
-  ctx.beginPath();
-  ctx.moveTo(x+5, y+6); ctx.lineTo(x+11, y+10); ctx.lineTo(x+8, y+TILE-5);
-  ctx.moveTo(x+TILE-6, y+5); ctx.lineTo(x+13, y+12);
-  ctx.stroke();
   ctx.restore();
 }
 function drawSpikeTile(x, y){
@@ -1263,7 +1287,6 @@ function drawHazards(){
       ctx.moveTo(h.col*TILE + TILE/2, h.topRow*TILE);
       ctx.lineTo(h.col*TILE + TILE/2, h.maxY);
       ctx.stroke();
-
       ctx.save();
       ctx.shadowColor = '#ff5c61';
       ctx.shadowBlur = 12;
@@ -1273,16 +1296,6 @@ function drawHazards(){
       ctx.strokeStyle = '#ff8c8f';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(x+0.5, y+0.5, w-1, hh-1);
-
-      ctx.fillStyle = '#ffb3b5';
-      for (let i = 0; i < 3; i++){
-        ctx.beginPath();
-        ctx.moveTo(x + 2 + i*6, y + hh);
-        ctx.lineTo(x + 5 + i*6, y + hh + 5);
-        ctx.lineTo(x + 8 + i*6, y + hh);
-        ctx.closePath();
-        ctx.fill();
-      }
     }
     else if (h.type === 'fallingSpike'){
       ctx.fillStyle = '#ff6b6f';
@@ -1317,6 +1330,21 @@ function render(){
     (-camX * viewScale + shx) * dpr,
     (-camY * viewScale + shy) * dpr
   );
+
+  // সেকশন সীমানা (ভিজ্যুয়াল)
+  for (let i = 0; i < zones.length; i++){
+    const z = zones[i];
+    if (i > 0){
+      ctx.strokeStyle = z.active ? 'rgba(255,184,77,.25)' : 'rgba(90,140,200,.06)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4,4]);
+      ctx.beginPath();
+      ctx.moveTo(z.xMin, 0);
+      ctx.lineTo(z.xMin, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
 
   ctx.strokeStyle = 'rgba(90,140,200,.045)';
   ctx.lineWidth = 1;
@@ -1358,6 +1386,7 @@ function render(){
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+  // অফস্ক্রিন গোল ইন্ডিকেটর
   if (state === 'play' && goal){
     const gx = (goal.x + goal.w/2 - camX) * viewScale;
     const gy = (goal.y + goal.h/2 - camY) * viewScale;
@@ -1366,7 +1395,6 @@ function render(){
       let ax = clamp(gx, m, cssW - m);
       let ay = clamp(gy, m, cssH - m);
       let ang = Math.atan2(gy - ay, gx - ax);
-
       ctx.save();
       ctx.translate(ax, ay);
       ctx.rotate(ang);
@@ -1380,13 +1408,6 @@ function render(){
       ctx.closePath();
       ctx.fill();
       ctx.restore();
-
-      ctx.fillStyle = 'rgba(46,204,113,.9)';
-      ctx.font = 'bold 10px system-ui,sans-serif';
-      ctx.textAlign = 'center';
-      const tx = clamp(ax - (gx > cssW ? 26 : gx < 0 ? -26 : 0), 24, cssW - 24);
-      const ty = clamp(ay + (gy > cssH ? 26 : gy < 0 ? -26 : 22), 14, cssH - 8);
-      ctx.fillText('গোল', tx, ty);
     }
   }
 
